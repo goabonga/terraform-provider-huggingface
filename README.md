@@ -37,6 +37,8 @@ environment variable. See [docs/index.md](docs/index.md).
 - [`huggingface_collection`](docs/resources/collection.md): a collection of
   models, datasets, Spaces and papers on the page of a user or of an
   organization.
+- [`huggingface_collection_item`](docs/resources/collection_item.md):
+  something a collection holds, with its note.
 
 ## Data sources
 
