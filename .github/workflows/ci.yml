@@ -1,0 +1,277 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Chris <goabonga@pm.me>
+
+name: ci
+
+# Pipeline order on main: resign-main -> ci -> release. ci starts once
+# resign-main completed, so the checks always run on signed commits; the
+# release workflow starts once ci completed. Pull requests run ci directly.
+on: # zizmor: ignore[dangerous-triggers]
+  pull_request:
+    branches: [main]
+  workflow_run:
+    workflows: [resign-main]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-24.04
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - name: Decide whether the checks run
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          go=true
+          note="Pull request: the checks run."
+          if [ "$EVENT" = "workflow_run" ]; then
+            tip=$(gh api "repos/${GH_REPO}/git/ref/heads/main" --jq .object.sha)
+            if [ "$CONCLUSION" != "success" ] || [ "$RUN_EVENT" != "push" ]; then
+              go=false
+              note="resign-main did not succeed on a push: the checks are skipped."
+            elif [ "$tip" != "$HEAD_SHA" ]; then
+              go=false
+              note="main moved since resign-main (commits re-signed or a newer push): a newer pipeline runs."
+            else
+              note="resign-main succeeded and ${HEAD_SHA:0:7} is the tip of main: the checks run."
+            fi
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "$note" > gate.txt
+      - name: Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          # No checkout here: the script is not available, write the summary inline.
+          {
+            echo "## gate"
+            echo
+            echo "> [!NOTE]"
+            echo "> ${JOB_STATUS}: $(cat gate.txt 2>/dev/null || true)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  lint:
+    name: lint
+    needs: [gate]
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: gofmt and goimports
+        shell: bash
+        run: make format-check 2>&1 | tee lint.txt
+      - name: golangci-lint and go mod tidy
+        shell: bash
+        run: make lint 2>&1 | tee -a lint.txt
+      - name: Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: scripts/summary.sh "lint (golangci-lint)" "$JOB_STATUS" --file lint.txt
+
+  test:
+    name: test
+    needs: [gate]
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: Unit tests
+        shell: bash
+        run: make test 2>&1 | tee test.txt
+      - name: Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: scripts/summary.sh "tests (go test)" "$JOB_STATUS" --file test.txt
+
+  acceptance:
+    name: acceptance (${{ matrix.cli }})
+    needs: [gate]
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cli: [opentofu, terraform]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        if: matrix.cli == 'opentofu'
+        with:
+          tofu_wrapper: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        if: matrix.cli == 'terraform'
+        with:
+          terraform_wrapper: false
+      - name: Acceptance tests
+        shell: bash
+        env:
+          CLI: ${{ matrix.cli == 'opentofu' && 'tofu' || 'terraform' }}
+        run: make testacc TF="$(command -v "$CLI")" 2>&1 | tee acceptance.txt
+      - name: Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          CLI: ${{ matrix.cli }}
+        run: scripts/summary.sh "acceptance tests ($CLI)" "$JOB_STATUS" --file acceptance.txt
+
+  build:
+    name: build
+    needs: [gate]
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: Build the provider
+        shell: bash
+        run: make build 2>&1 | tee build.txt
+      - name: Build the release archives of every platform
+        shell: bash
+        run: make snapshot 2>&1 | tee -a build.txt
+      - name: List the archives and their sums
+        shell: bash
+        run: cat dist/*_SHA256SUMS 2>&1 | tee -a build.txt
+      - name: Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: scripts/summary.sh "build (go build, goreleaser)" "$JOB_STATUS" --file build.txt
+
+  docs:
+    name: docs
+    needs: [gate]
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      # tfplugindocs reads the schema of the provider with the Terraform CLI.
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+      - name: Check that the generated documentation is up to date
+        shell: bash
+        run: make docs-check 2>&1 | tee docs.txt
+      - name: Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: scripts/summary.sh "docs (tfplugindocs)" "$JOB_STATUS" --file docs.txt
+
+  workflows:
+    name: workflows
+    needs: [gate]
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # Nothing to key a cache on: the repository has no Python
+          # dependency file.
+          enable-cache: false
+      - name: actionlint
+        shell: bash
+        run: uvx --from actionlint-py actionlint 2>&1 | tee workflows.txt
+      - name: zizmor
+        shell: bash
+        run: uvx zizmor --no-progress --offline .github/workflows 2>&1 | tee -a workflows.txt
+      - name: Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: scripts/summary.sh "workflows (actionlint, zizmor)" "$JOB_STATUS" --file workflows.txt
+
+  multicz:
+    name: multicz
+    needs: [gate]
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      # NOTE: no python-version pin - multicz needs Python >=3.12.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # Nothing to key a cache on: the repository has no Python
+          # dependency file.
+          enable-cache: false
+      - name: Validate multicz config
+        shell: bash
+        run: uv tool run multicz validate --strict 2>&1 | tee multicz.txt
+      - name: Release plan
+        run: uv tool run multicz plan --summary "$GITHUB_STEP_SUMMARY"
+      - name: Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: scripts/summary.sh "multicz" "$JOB_STATUS" --file multicz.txt
