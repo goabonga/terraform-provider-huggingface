@@ -1,0 +1,37 @@
+terraform {
+  required_providers {
+    huggingface = {
+      source = "goabonga/huggingface"
+    }
+  }
+}
+
+# The token comes from the HF_TOKEN environment variable.
+provider "huggingface" {}
+
+variable "name" {
+  type = string
+}
+
+variable "description" {
+  type    = string
+  default = null
+}
+
+resource "huggingface_bucket" "data" {
+  name        = var.name
+  private     = true
+  description = var.description
+}
+
+output "id" {
+  value = huggingface_bucket.data.id
+}
+
+output "url" {
+  value = huggingface_bucket.data.url
+}
+
+output "description" {
+  value = huggingface_bucket.data.description == null ? "none" : huggingface_bucket.data.description
+}
