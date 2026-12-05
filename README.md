@@ -30,6 +30,8 @@ environment variable. See [docs/index.md](docs/index.md).
   public environment variable of a Space.
 - [`huggingface_space_secret`](docs/resources/space_secret.md): a secret
   environment variable of a Space; its value is kept in the state.
+- [`huggingface_space_hardware`](docs/resources/space_hardware.md): the
+  hardware a Space runs on and its sleep time.
 
 ## Data sources
 
