@@ -37,6 +37,11 @@ type fakeRepo struct {
 	ID      string
 	Private bool
 	SDK     string
+	// Hardware is the flavor a Space asked for; empty is the free one.
+	Hardware string
+	// SleepTime is the sleep time of a Space on paid hardware; zero is
+	// never. The free hardware always sleeps after 48 hours.
+	SleepTime int64
 }
 
 const (
@@ -190,6 +195,20 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		answer := map[string]any{"id": repo.ID, "private": repo.Private}
 		if repo.Type == "space" {
 			answer["sdk"] = repo.SDK
+			hardware, sleep := "cpu-basic", any(nil)
+			if repo.Hardware == "" {
+				sleep = 172800
+			} else {
+				hardware = repo.Hardware
+			}
+			if repo.SleepTime != 0 {
+				sleep = repo.SleepTime
+			}
+			answer["runtime"] = map[string]any{
+				"stage":     "RUNNING",
+				"hardware":  map[string]string{"current": hardware, "requested": hardware},
+				"gcTimeout": sleep,
+			}
 		}
 		_ = json.NewEncoder(w).Encode(answer)
 	case "PUT settings":
@@ -197,6 +216,31 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 			repo.Private = private
 		}
 		_ = json.NewEncoder(w).Encode(map[string]bool{"private": repo.Private})
+	case "POST hardware", "POST sleeptime":
+		if repo.Type != "space" {
+			h.fail(w, http.StatusNotFound, "Not found")
+			return
+		}
+		if action == "hardware" {
+			repo.Hardware = text("flavor")
+			if repo.Hardware == "cpu-basic" {
+				repo.Hardware, repo.SleepTime = "", 0
+			}
+		}
+		for _, field := range []string{"sleepTimeSeconds", "seconds"} {
+			seconds, ok := body[field].(float64)
+			switch {
+			case !ok:
+			case repo.Hardware == "":
+				h.fail(w, http.StatusBadRequest, "Sleep time cannot be set on the free hardware")
+				return
+			case seconds < 0:
+				repo.SleepTime = 0
+			default:
+				repo.SleepTime = int64(seconds)
+			}
+		}
+		_, _ = w.Write([]byte("{}"))
 	case "GET variables", "GET secrets":
 		answer := map[string]map[string]string{}
 		for key, k := range h.spaceKeys(w, repo, action) {
