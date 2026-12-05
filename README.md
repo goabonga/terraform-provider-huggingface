@@ -149,6 +149,7 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 | `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
 | `HF_E2E_ORG` | Name of an organization the token administers, with a Team or Enterprise plan. The tests of the resources of an organization are skipped without it. |
 | `HF_E2E_ORG_MEMBER` | Name of a member of `HF_E2E_ORG` other than the owner of the token. The tests of the members of a resource group and of an organization are skipped without it. |
+| `HF_E2E_ORG_MEMBER_ROLE` | Role `HF_E2E_ORG_MEMBER` has in the organization: the test of `huggingface_organization_member` sets that same role, so that nothing changes. It is skipped without it. |
 
 They work in the namespace of the token and delete what they create:
 
