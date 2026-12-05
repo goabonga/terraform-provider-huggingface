@@ -96,6 +96,9 @@ environment variable. See [docs/index.md](docs/index.md).
 -
   [`huggingface_resource_group_member`](docs/data-sources/resource_group_member.md):
   a member of a resource group that is in it already.
+-
+  [`huggingface_organization_member`](docs/data-sources/organization_member.md):
+  a member of an organization and its role.
 
 ## Development
 
