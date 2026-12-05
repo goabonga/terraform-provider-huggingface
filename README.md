@@ -81,6 +81,8 @@ environment variable. See [docs/index.md](docs/index.md).
   a trusted publisher of a repository that exists already.
 - [`huggingface_bucket`](docs/data-sources/bucket.md): a storage bucket of
   the Hub that exists already.
+- [`huggingface_scheduled_job`](docs/data-sources/scheduled_job.md): a
+  scheduled job of the Hub that exists already.
 
 ## Development
 
