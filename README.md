@@ -28,3 +28,11 @@ provider_installation {
 
 A configuration that requires `goabonga/huggingface` then uses the build:
 `tofu plan` and `terraform plan` run it without `init`.
+
+## Tests
+
+```bash
+make test      # unit tests
+```
+
+The unit tests need neither a CLI nor the network.
