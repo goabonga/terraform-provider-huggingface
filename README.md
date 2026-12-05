@@ -34,6 +34,9 @@ environment variable. See [docs/index.md](docs/index.md).
   hardware a Space runs on and its sleep time.
 - [`huggingface_webhook`](docs/resources/webhook.md): an address the Hub
   calls when something changes in what it watches.
+- [`huggingface_collection`](docs/resources/collection.md): a collection of
+  models, datasets, Spaces and papers on the page of a user or of an
+  organization.
 
 ## Data sources
 
