@@ -1,3 +1,30 @@
 # terraform-provider-huggingface
 
 OpenTofu and Terraform provider for the Hugging Face Hub.
+
+## Development
+
+Requires [Go](https://go.dev/) 1.27 or later and `make`.
+
+```bash
+make build   # bin/terraform-provider-huggingface
+```
+
+`make help` lists the targets.
+
+To run the build with [OpenTofu](https://opentofu.org/) or
+[Terraform](https://developer.hashicorp.com/terraform), declare it as a
+development override in the configuration file of the CLI (`~/.tofurc`
+for OpenTofu, `~/.terraformrc` for Terraform):
+
+```hcl
+provider_installation {
+  dev_overrides {
+    "goabonga/huggingface" = "/path/to/terraform-provider-huggingface/bin"
+  }
+  direct {}
+}
+```
+
+A configuration that requires `goabonga/huggingface` then uses the build:
+`tofu plan` and `terraform plan` run it without `init`.
