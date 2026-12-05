@@ -55,6 +55,9 @@ environment variable. See [docs/index.md](docs/index.md).
   Hub runs on a CRON schedule, from a Docker image or a Space.
 - [`huggingface_resource_group`](docs/resources/resource_group.md): a
   resource group of an organization (Team or Enterprise plan).
+-
+  [`huggingface_resource_group_member`](docs/resources/resource_group_member.md):
+  a member of a resource group and its role in the group.
 
 ## Data sources
 
