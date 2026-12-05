@@ -85,6 +85,8 @@ environment variable. See [docs/index.md](docs/index.md).
   the Hub that exists already.
 - [`huggingface_scheduled_job`](docs/data-sources/scheduled_job.md): a
   scheduled job of the Hub that exists already.
+- [`huggingface_resource_group`](docs/data-sources/resource_group.md): a
+  resource group of an organization that exists already.
 
 ## Development
 
