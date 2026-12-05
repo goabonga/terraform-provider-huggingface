@@ -32,6 +32,8 @@ environment variable. See [docs/index.md](docs/index.md).
   environment variable of a Space; its value is kept in the state.
 - [`huggingface_space_hardware`](docs/resources/space_hardware.md): the
   hardware a Space runs on and its sleep time.
+- [`huggingface_webhook`](docs/resources/webhook.md): an address the Hub
+  calls when something changes in what it watches.
 
 ## Data sources
 
