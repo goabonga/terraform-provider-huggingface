@@ -167,7 +167,8 @@ They work in the namespace of the token and delete what they create:
 - private collections named `tf-e2e-*`;
 - private buckets named `tf-e2e-*`;
 - a scheduled job on `cpu-basic` that never runs: it is suspended;
-- resource groups named `tf-e2e-*` in `HF_E2E_ORG`.
+- resource groups named `tf-e2e-*` in `HF_E2E_ORG`;
+- service accounts named `tf-e2e-*` in `HF_E2E_ORG`, and their tokens.
 
 ## Code quality
 
