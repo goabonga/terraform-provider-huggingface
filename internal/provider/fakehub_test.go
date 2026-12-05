@@ -27,6 +27,10 @@ type fakeHub struct {
 	webhooks map[string]*fakeWebhook
 	// lastWebhook numbers the webhooks.
 	lastWebhook int
+	// collections holds the collections, by identifier.
+	collections map[string]*fakeCollection
+	// lastObject numbers the collections and their items.
+	lastObject int
 }
 
 // fakeKey is a variable or a secret of a Space of the fake Hub.
@@ -56,7 +60,8 @@ const (
 
 func newFakeHub(t *testing.T) *fakeHub {
 	t.Helper()
-	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{}}
+	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{},
+		collections: map[string]*fakeCollection{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serve))
 	t.Cleanup(h.Close)
 	return h
@@ -131,6 +136,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/settings/webhooks"); ok {
 		h.serveWebhooks(w, r.Method, strings.Trim(rest, "/"), body)
+		return
+	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/collections"); ok {
+		h.serveCollections(w, r.Method, strings.Trim(rest, "/"), body)
 		return
 	}
 	route := r.Method + " " + r.URL.Path
