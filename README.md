@@ -62,6 +62,8 @@ environment variable. See [docs/index.md](docs/index.md).
   something a collection holds already.
 - [`huggingface_repo_branch`](docs/data-sources/repo_branch.md): a branch of
   a repository that exists already, with the commit it is at.
+- [`huggingface_repo_tag`](docs/data-sources/repo_tag.md): a tag of a
+  repository that exists already.
 
 ## Development
 
