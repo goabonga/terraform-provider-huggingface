@@ -50,6 +50,9 @@ type fakeHub struct {
 	buckets map[string]client.Bucket
 	// jobs holds the scheduled jobs, deleted ones included.
 	jobs []*fakeJob
+	// spendingLimit is the spending limit of the inference providers, in
+	// cents; a negative one is a token that may not change it.
+	spendingLimit int64
 }
 
 // fakeKey is a variable or a secret of a Space of the fake Hub.
@@ -208,6 +211,18 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		delete(h.repos, from)
 		repo.ID = text("toRepo")
 		h.repos[to] = repo
+		return
+	case "PUT /api/settings/inference-providers/usage-limits":
+		limit, ok := body["spendingLimitCents"].(float64)
+		switch {
+		case h.spendingLimit < 0:
+			h.fail(w, http.StatusForbidden, "Authorization error.")
+		case !ok || limit < 0 || limit > 200000:
+			h.fail(w, http.StatusBadRequest, "Invalid input")
+		default:
+			h.spendingLimit = int64(limit)
+			_, _ = w.Write([]byte("{}"))
+		}
 		return
 	case "DELETE /api/repos/delete":
 		key := text("type") + "/" + text("organization") + "/" + text("name")
