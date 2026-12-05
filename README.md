@@ -42,3 +42,14 @@ The acceptance tests (`TestAcc*`) run the provider under a real CLI:
 OpenTofu when `tofu` is installed, Terraform otherwise.
 `make testacc TF=/path/to/terraform` picks another one. They only run
 when `TF_ACC` is set, which `make testacc` does.
+
+## Code quality
+
+```bash
+make format-check   # gofmt and goimports, without modifying files
+make lint           # golangci-lint, go mod tidy -diff
+make format         # apply gofmt and goimports
+```
+
+The tools are pinned in `tools/go.mod` and built by `go tool` the first
+time they run: there is nothing else to install.
