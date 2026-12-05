@@ -127,6 +127,7 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 		NewCollectionResource,
 		NewRepoBranchResource,
 		NewRepoResource,
+		NewRepoTagResource,
 		NewSpaceHardwareResource,
 		NewSpaceSecretResource,
 		NewSpaceVariableResource,
