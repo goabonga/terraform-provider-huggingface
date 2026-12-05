@@ -142,7 +142,8 @@ They work in the namespace of the token and delete what they create:
 - no paid hardware: a Space stays on `cpu-basic`;
 - webhooks that send to `https://example.com/tf-e2e`;
 - private collections named `tf-e2e-*`;
-- private buckets named `tf-e2e-*`.
+- private buckets named `tf-e2e-*`;
+- a scheduled job on `cpu-basic` that never runs: it is suspended.
 
 ## Code quality
 
