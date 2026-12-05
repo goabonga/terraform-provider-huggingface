@@ -23,3 +23,14 @@ func orgSetup(t *testing.T, fixture string, vars map[string]any) *terraform.Opti
 	vars["organization"] = org
 	return setup(t, fixture, vars)
 }
+
+// orgMember returns HF_E2E_ORG_MEMBER, the name of a member of HF_E2E_ORG
+// other than the owner of the token. The test is skipped without it.
+func orgMember(t *testing.T) string {
+	t.Helper()
+	member := os.Getenv("HF_E2E_ORG_MEMBER")
+	if member == "" {
+		t.Skip("HF_E2E_ORG_MEMBER is not set")
+	}
+	return member
+}
