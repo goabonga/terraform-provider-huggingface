@@ -142,6 +142,7 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 		NewCollectionItemDataSource,
 		NewRepoBranchDataSource,
 		NewRepoDataSource,
+		NewRepoTagDataSource,
 		NewSpaceHardwareDataSource,
 		NewSpaceVariableDataSource,
 		NewWebhookDataSource,
