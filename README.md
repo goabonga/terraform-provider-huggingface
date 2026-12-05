@@ -22,6 +22,11 @@ provider "huggingface" {
 An attribute left out of the configuration takes the value of its
 environment variable. See [docs/index.md](docs/index.md).
 
+## Resources
+
+- [`huggingface_repo`](docs/resources/repo.md): a model, a dataset or a
+  Space, with its visibility; renamed and transferred in place.
+
 ## Data sources
 
 - [`huggingface_whoami`](docs/data-sources/whoami.md): the owner of the
