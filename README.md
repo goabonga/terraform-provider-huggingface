@@ -41,6 +41,8 @@ environment variable. See [docs/index.md](docs/index.md).
   Space that exists already.
 - [`huggingface_space_variable`](docs/data-sources/space_variable.md): a
   variable of a Space that exists already.
+- [`huggingface_space_hardware`](docs/data-sources/space_hardware.md): the
+  hardware and the sleep time of a Space that exists already.
 
 ## Development
 
