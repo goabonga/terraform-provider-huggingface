@@ -8,9 +8,12 @@ package e2e
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gruntwork-io/terratest/modules/terraform"
@@ -73,6 +76,18 @@ func apply(t *testing.T, opts *terraform.Options) {
 	expectNoChange(t, opts)
 }
 
+// applyInPlace applies new values of the variables and checks that they
+// update one resource without creating or destroying anything.
+func applyInPlace(t *testing.T, opts *terraform.Options) {
+	t.Helper()
+	plan := terraform.PlanContext(t, t.Context(), opts)
+	if !strings.Contains(plan, "0 to add, 1 to change, 0 to destroy") {
+		t.Errorf("the change is not an update in place:\n%s", plan)
+	}
+	terraform.ApplyContext(t, t.Context(), opts)
+	expectNoChange(t, opts)
+}
+
 // output reads an output of the configuration.
 func output(t *testing.T, opts *terraform.Options, name string) string {
 	t.Helper()
@@ -95,4 +110,14 @@ func expectOutputs(t *testing.T, opts *terraform.Options, want map[string]string
 			t.Errorf("output %s: got %q, want %q", name, got, value)
 		}
 	}
+}
+
+// uniqueName returns the name of a repository no other run uses.
+func uniqueName(t *testing.T) string {
+	t.Helper()
+	raw := make([]byte, 4)
+	if _, err := rand.Read(raw); err != nil {
+		t.Fatal(err)
+	}
+	return "tf-e2e-" + hex.EncodeToString(raw)
 }
