@@ -3,7 +3,18 @@
 
 package provider
 
-import "testing"
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+
+	"github.com/goabonga/terraform-provider-huggingface/internal/client"
+)
 
 func TestParseBucketID(t *testing.T) {
 	if ref, ok := parseBucketID("alice/data"); !ok || ref.Namespace != "alice" || ref.Name != "data" {
@@ -14,4 +25,123 @@ func TestParseBucketID(t *testing.T) {
 			t.Errorf("%q: accepted", id)
 		}
 	}
+}
+
+// testAccCheckBucket compares a bucket of the fake Hub with the wanted
+// one; nil is no bucket.
+func testAccCheckBucket(h *fakeHub, id string, want *client.Bucket) resource.TestCheckFunc {
+	return func(*terraform.State) error {
+		got := h.bucket(id)
+		switch {
+		case want == nil && got != nil:
+			return fmt.Errorf("%s is on the hub: %+v", id, got)
+		case want != nil && got == nil:
+			return errors.New(id + " is not on the hub")
+		case want != nil && *got != *want:
+			return fmt.Errorf("%s: got %+v, want %+v", id, got, want)
+		}
+		return nil
+	}
+}
+
+func TestAccBucketResource_basic(t *testing.T) {
+	h := newFakeHub(t)
+	const name = "huggingface_bucket.test"
+	config := func(attributes string) string {
+		return h.providerConfig() + "\nresource \"huggingface_bucket\" \"test\" {\n  " + attributes + "\n}\n"
+	}
+	action := func(want plancheck.ResourceActionType) resource.ConfigPlanChecks {
+		return resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(name, want)}}
+	}
+	destroyed := func(*terraform.State) error {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if len(h.buckets) != 0 {
+			return fmt.Errorf("buckets are left on the hub: %+v", h.buckets)
+		}
+		return nil
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             destroyed,
+		Steps: []resource.TestStep{
+			{
+				// The namespace is the owner of the token.
+				Config: config(`name = "data"`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "id", "alice/data"),
+					resource.TestCheckResourceAttr(name, "namespace", "alice"),
+					resource.TestCheckResourceAttr(name, "private", "false"),
+					resource.TestCheckNoResourceAttr(name, "description"),
+					resource.TestCheckResourceAttr(name, "url", h.URL+"/buckets/alice/data"),
+					testAccCheckBucket(h, "alice/data", &client.Bucket{ID: "alice/data"}),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config:           config("name        = \"data\"\n  private     = true\n  description = \"Raw data\""),
+				ConfigPlanChecks: action(plancheck.ResourceActionUpdate),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "description", "Raw data"),
+					testAccCheckBucket(h, "alice/data", &client.Bucket{ID: "alice/data", Private: true, Description: "Raw data"}),
+				),
+			},
+			{
+				// Without a description, the one of the bucket is removed.
+				Config:           config("name    = \"data\"\n  private = true"),
+				ConfigPlanChecks: action(plancheck.ResourceActionUpdate),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr(name, "description"),
+					testAccCheckBucket(h, "alice/data", &client.Bucket{ID: "alice/data", Private: true}),
+				),
+			},
+			{
+				// Changed outside of the configuration: put back.
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.buckets["alice/data"] = client.Bucket{ID: "alice/data", Description: "Other"}
+				},
+				Config: config("name    = \"data\"\n  private = true"),
+				Check:  testAccCheckBucket(h, "alice/data", &client.Bucket{ID: "alice/data", Private: true}),
+			},
+			{
+				// Another name is another bucket.
+				Config:           config("namespace = \"acme\"\n  name      = \"raw\""),
+				ConfigPlanChecks: action(plancheck.ResourceActionReplace),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "id", "acme/raw"),
+					testAccCheckBucket(h, "acme/raw", &client.Bucket{ID: "acme/raw"}),
+					testAccCheckBucket(h, "alice/data", nil),
+				),
+			},
+			{
+				// Deleted outside of the configuration: created again.
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					delete(h.buckets, "acme/raw")
+				},
+				Config: config("namespace = \"acme\"\n  name      = \"raw\""),
+				Check:  testAccCheckBucket(h, "acme/raw", &client.Bucket{ID: "acme/raw"}),
+			},
+		},
+	})
+}
+
+// A bucket that exists already is not taken over.
+func TestAccBucketResource_conflict(t *testing.T) {
+	h := newFakeHub(t)
+	h.buckets["alice/data"] = client.Bucket{ID: "alice/data"}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:      h.providerConfig() + "\nresource \"huggingface_bucket\" \"test\" {\n  name = \"data\"\n}\n",
+			ExpectError: regexp.MustCompile(`Unable to create the bucket alice/data`),
+		}},
+	})
 }
