@@ -72,6 +72,9 @@ environment variable. See [docs/index.md](docs/index.md).
   repository that exists already.
 - [`huggingface_repo_file`](docs/data-sources/repo_file.md): a text file of
   a repository that exists already, at a branch, a tag or a commit.
+-
+  [`huggingface_repo_trusted_publisher`](docs/data-sources/repo_trusted_publisher.md):
+  a trusted publisher of a repository that exists already.
 
 ## Development
 
