@@ -9,7 +9,7 @@ ACC_ENV = TF_ACC=1 TF_ACC_TERRAFORM_PATH=$(TF)
 # The development tools are pinned in tools/go.mod.
 TOOL = $(GO) tool -modfile=tools/go.mod
 
-.PHONY: help build test testacc format format-check lint docs docs-check
+.PHONY: help build test testacc format format-check lint docs docs-check snapshot
 .DEFAULT_GOAL := help
 
 help: ## Show the targets.
@@ -40,3 +40,6 @@ docs: ## Generate docs/ from the schema and examples/ with tfplugindocs.
 
 docs-check: docs ## Check that docs/ is what make docs generates.
 	@test -z "$$(git status --porcelain -- docs examples)" || { git status --short -- docs examples; git diff -- docs examples; exit 1; }
+
+snapshot: ## Build the release archives of every platform into dist/.
+	$(TOOL) goreleaser release --snapshot --clean
