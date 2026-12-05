@@ -31,6 +31,9 @@ type fakeHub struct {
 	collections map[string]*fakeCollection
 	// lastObject numbers the collections and their items.
 	lastObject int
+	// refs holds the branches and the tags of the repositories that have
+	// some, by type/namespace/name.
+	refs map[string]*fakeRefs
 }
 
 // fakeKey is a variable or a secret of a Space of the fake Hub.
@@ -61,7 +64,7 @@ const (
 func newFakeHub(t *testing.T) *fakeHub {
 	t.Helper()
 	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{},
-		collections: map[string]*fakeCollection{}}
+		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serve))
 	t.Cleanup(h.Close)
 	return h
@@ -204,6 +207,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	repo, exists := h.repos[strings.TrimSuffix(parts[0], "s")+"/"+parts[1]+"/"+parts[2]]
 	if !exists {
 		h.fail(w, http.StatusNotFound, "Repository not found")
+		return
+	}
+	if len(parts) > 3 && (parts[3] == "refs" || parts[3] == "branch" || parts[3] == "tag") {
+		h.serveRefs(w, r.Method, strings.TrimSuffix(parts[0], "s")+"/"+parts[1]+"/"+parts[2], parts[3], strings.Join(parts[4:], "/"), body)
 		return
 	}
 	action := strings.Join(parts[3:], "/")
