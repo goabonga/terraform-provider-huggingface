@@ -28,6 +28,8 @@ environment variable. See [docs/index.md](docs/index.md).
   Space, with its visibility; renamed and transferred in place.
 - [`huggingface_space_variable`](docs/resources/space_variable.md): a
   public environment variable of a Space.
+- [`huggingface_space_secret`](docs/resources/space_secret.md): a secret
+  environment variable of a Space; its value is kept in the state.
 
 ## Data sources
 
