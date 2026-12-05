@@ -22,6 +22,11 @@ provider "huggingface" {
 An attribute left out of the configuration takes the value of its
 environment variable. See [docs/index.md](docs/index.md).
 
+## Data sources
+
+- [`huggingface_whoami`](docs/data-sources/whoami.md): the owner of the
+  access token, its organizations and the role of the token.
+
 ## Development
 
 Requires [Go](https://go.dev/) 1.27 or later and `make`.
