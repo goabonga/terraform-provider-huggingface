@@ -26,6 +26,8 @@ environment variable. See [docs/index.md](docs/index.md).
 
 - [`huggingface_repo`](docs/resources/repo.md): a model, a dataset or a
   Space, with its visibility; renamed and transferred in place.
+- [`huggingface_space_variable`](docs/resources/space_variable.md): a
+  public environment variable of a Space.
 
 ## Data sources
 
