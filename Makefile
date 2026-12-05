@@ -12,9 +12,9 @@ ifeq ($(notdir $(TF)),tofu)
 ACC_ENV += TF_ACC_PROVIDER_HOST=registry.opentofu.org TF_ACC_PROVIDER_NAMESPACE=hashicorp
 endif
 # The development tools are pinned in tools/go.mod.
-TOOL = $(GO) tool -modfile=tools/go.mod
+TOOL = $(GO) tool -modfile=$(CURDIR)/tools/go.mod
 
-.PHONY: help build test testacc format format-check lint docs docs-check snapshot
+.PHONY: help build test testacc e2e format format-check lint docs docs-check snapshot
 .DEFAULT_GOAL := help
 
 help: ## Show the targets.
@@ -30,6 +30,11 @@ testacc: ## Run the acceptance tests with OpenTofu or Terraform (TF=path).
 	@test -n "$(TF)" || { echo "tofu or terraform is required (TF=path)"; exit 1; }
 	$(ACC_ENV) $(GO) test -count=1 -timeout 30m -run '^TestAcc' -v ./...
 
+e2e: build ## Run the end-to-end tests against the Hub (HF_TOKEN, TF=path).
+	@test -n "$(TF)" || { echo "tofu or terraform is required (TF=path)"; exit 1; }
+	@test -n "$$HF_TOKEN" || { echo "HF_TOKEN is required: the tests create and delete repositories of its owner"; exit 1; }
+	cd e2e && TF=$(TF) $(GO) test -count=1 -timeout 30m -v ./...
+
 format: ## Format the sources with gofmt and goimports.
 	$(TOOL) golangci-lint fmt
 
@@ -39,6 +44,7 @@ format-check: ## Check the formatting without modifying files.
 lint: ## Analyse the sources with golangci-lint and check that go.mod is tidy.
 	$(TOOL) golangci-lint run
 	$(GO) mod tidy -diff
+	cd e2e && $(TOOL) golangci-lint run && $(GO) mod tidy -diff
 
 docs: ## Generate docs/ from the schema and examples/ with tfplugindocs.
 	$(TOOL) tfplugindocs generate --provider-name huggingface
