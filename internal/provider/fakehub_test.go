@@ -45,6 +45,8 @@ type fakeHub struct {
 	publishers map[string][]client.TrustedPublisher
 	// buckets holds the buckets, by namespace/name.
 	buckets map[string]client.Bucket
+	// jobs holds the scheduled jobs, deleted ones included.
+	jobs []*fakeJob
 }
 
 // fakeKey is a variable or a secret of a Space of the fake Hub.
@@ -214,7 +216,7 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.serveFile(w, r) || h.serveBuckets(w, r, raw) {
+	if h.serveFile(w, r) || h.serveBuckets(w, r, raw) || h.serveJobs(w, r, raw) {
 		return
 	}
 
