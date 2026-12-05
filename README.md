@@ -137,6 +137,7 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 | --- | --- |
 | `HF_TOKEN` | Access token with the write role, of the account the tests work in. Required. |
 | `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
+| `HF_E2E_SPENDING_LIMIT_CENTS` | Monthly spending limit of the inference providers, in cents, that the test of `huggingface_inference_provider_settings` sets for the owner of the token and leaves there: the Hub has no call to read the previous one back. The test is skipped without it. |
 
 They work in the namespace of the token and delete what they create:
 
