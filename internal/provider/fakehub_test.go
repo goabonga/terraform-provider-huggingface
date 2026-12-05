@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/goabonga/terraform-provider-huggingface/internal/client"
 )
 
 // fakeHub is an in-memory Hub for the acceptance tests: they need neither
@@ -38,6 +40,9 @@ type fakeHub struct {
 	// files holds the files of the branches that have some, by
 	// type/namespace/name@branch, then by path.
 	files map[string]map[string]string
+	// publishers holds the trusted publishers of the repositories that have
+	// some, by type/namespace/name.
+	publishers map[string][]client.TrustedPublisher
 }
 
 // fakeKey is a variable or a secret of a Space of the fake Hub.
@@ -69,7 +74,7 @@ func newFakeHub(t *testing.T) *fakeHub {
 	t.Helper()
 	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{},
 		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{},
-		files: map[string]map[string]string{}}
+		files: map[string]map[string]string{}, publishers: map[string][]client.TrustedPublisher{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serve))
 	t.Cleanup(h.Close)
 	return h
@@ -223,6 +228,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(parts) > 3 && (parts[3] == "refs" || parts[3] == "branch" || parts[3] == "tag") {
 		h.serveRefs(w, r.Method, strings.TrimSuffix(parts[0], "s")+"/"+parts[1]+"/"+parts[2], parts[3], strings.Join(parts[4:], "/"), body)
+		return
+	}
+	if len(parts) > 4 && parts[3] == "settings" && parts[4] == "trusted-publishers" {
+		h.servePublishers(w, r.Method, strings.TrimSuffix(parts[0], "s")+"/"+parts[1]+"/"+parts[2], strings.Join(parts[5:], "/"), raw)
 		return
 	}
 	if len(parts) > 3 && (parts[3] == "paths-info" || parts[3] == "commit") {
