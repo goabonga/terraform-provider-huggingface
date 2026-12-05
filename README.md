@@ -61,6 +61,8 @@ environment variable. See [docs/index.md](docs/index.md).
 -
   [`huggingface_organization_member`](docs/resources/organization_member.md):
   the role of a member of an organization (paid plan).
+- [`huggingface_service_account`](docs/resources/service_account.md): a
+  service account of an organization, for pipelines and applications.
 
 ## Data sources
 
