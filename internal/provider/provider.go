@@ -141,6 +141,7 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 // DataSources lists the data sources of the provider.
 func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		NewBucketDataSource,
 		NewCollectionDataSource,
 		NewCollectionItemDataSource,
 		NewRepoBranchDataSource,
