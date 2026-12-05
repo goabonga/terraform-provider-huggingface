@@ -20,6 +20,15 @@ type fakeHub struct {
 	*httptest.Server
 	mu    sync.Mutex
 	repos map[string]*fakeRepo
+	// keys holds the variables and the secrets of the Spaces, by
+	// namespace/name/setting, then by key.
+	keys map[string]map[string]fakeKey
+}
+
+// fakeKey is a variable or a secret of a Space of the fake Hub.
+type fakeKey struct {
+	Value       string
+	Description string
 }
 
 // fakeRepo is a repository of the fake Hub.
@@ -38,7 +47,7 @@ const (
 
 func newFakeHub(t *testing.T) *fakeHub {
 	t.Helper()
-	h := &fakeHub{repos: map[string]*fakeRepo{}}
+	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serve))
 	t.Cleanup(h.Close)
 	return h
@@ -61,6 +70,24 @@ func (h *fakeHub) repo(key string) *fakeRepo {
 	if r, ok := h.repos[key]; ok {
 		found := *r
 		return &found
+	}
+	return nil
+}
+
+// addSpace puts a Space on the Hub, as if it was created before the test.
+func (h *fakeHub) addSpace(repoID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.repos["space/"+repoID] = &fakeRepo{Type: "space", ID: repoID, SDK: "gradio"}
+}
+
+// key returns a variable or a secret of a Space, or nil: setting is
+// variables or secrets.
+func (h *fakeHub) key(repoID, setting, key string) *fakeKey {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if k, ok := h.keys[repoID+"/"+setting][key]; ok {
+		return &k
 	}
 	return nil
 }
@@ -170,7 +197,40 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 			repo.Private = private
 		}
 		_ = json.NewEncoder(w).Encode(map[string]bool{"private": repo.Private})
+	case "GET variables", "GET secrets":
+		answer := map[string]map[string]string{}
+		for key, k := range h.spaceKeys(w, repo, action) {
+			answer[key] = map[string]string{"key": key, "description": k.Description}
+			if action == "variables" {
+				answer[key]["value"] = k.Value
+			}
+		}
+		_ = json.NewEncoder(w).Encode(answer)
+	case "POST variables", "POST secrets":
+		if keys := h.spaceKeys(w, repo, action); keys != nil {
+			keys[text("key")] = fakeKey{Value: text("value"), Description: text("description")}
+			_, _ = w.Write([]byte("{}"))
+		}
+	case "DELETE variables", "DELETE secrets":
+		if keys := h.spaceKeys(w, repo, action); keys != nil {
+			delete(keys, text("key"))
+			_, _ = w.Write([]byte("{}"))
+		}
 	default:
 		h.fail(w, http.StatusNotFound, "Not found")
 	}
+}
+
+// spaceKeys returns the variables or the secrets of a Space. Only a Space
+// has some: it answers not found and returns nil for another repository.
+func (h *fakeHub) spaceKeys(w http.ResponseWriter, repo *fakeRepo, setting string) map[string]fakeKey {
+	if repo.Type != "space" {
+		h.fail(w, http.StatusNotFound, "Not found")
+		return nil
+	}
+	id := repo.ID + "/" + setting
+	if h.keys[id] == nil {
+		h.keys[id] = map[string]fakeKey{}
+	}
+	return h.keys[id]
 }
