@@ -45,6 +45,8 @@ environment variable. See [docs/index.md](docs/index.md).
   variable of a Space that exists already.
 - [`huggingface_space_hardware`](docs/data-sources/space_hardware.md): the
   hardware and the sleep time of a Space that exists already.
+- [`huggingface_webhook`](docs/data-sources/webhook.md): a webhook that
+  exists already.
 
 ## Development
 
