@@ -50,6 +50,8 @@ environment variable. See [docs/index.md](docs/index.md).
   hardware and the sleep time of a Space that exists already.
 - [`huggingface_webhook`](docs/data-sources/webhook.md): a webhook that
   exists already.
+- [`huggingface_collection`](docs/data-sources/collection.md): a collection
+  that exists already, with what it holds.
 
 ## Development
 
