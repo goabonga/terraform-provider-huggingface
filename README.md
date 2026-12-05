@@ -53,6 +53,8 @@ environment variable. See [docs/index.md](docs/index.md).
   Hub, its visibility and its description.
 - [`huggingface_scheduled_job`](docs/resources/scheduled_job.md): a job the
   Hub runs on a CRON schedule, from a Docker image or a Space.
+- [`huggingface_resource_group`](docs/resources/resource_group.md): a
+  resource group of an organization (Team or Enterprise plan).
 
 ## Data sources
 
