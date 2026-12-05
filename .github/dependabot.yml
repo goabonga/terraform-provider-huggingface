@@ -48,6 +48,26 @@ updates:
       - "dependencies"
       - "go"
 
+  # Modules of the end-to-end tests (`e2e/go.mod`), updated together.
+  - package-ecosystem: "gomod"
+    directory: "/e2e"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Paris"
+    open-pull-requests-limit: 5
+    groups:
+      e2e:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "go"
+
   # Development tools (`tools/go.mod`), updated together. The tools are
   # indirect requirements of that module: they are allowed by name.
   - package-ecosystem: "gomod"
