@@ -137,6 +137,7 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 		NewRepoDataSource,
 		NewSpaceHardwareDataSource,
 		NewSpaceVariableDataSource,
+		NewWebhookDataSource,
 		NewWhoamiDataSource,
 	}
 }
