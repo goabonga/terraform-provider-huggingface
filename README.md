@@ -63,6 +63,9 @@ environment variable. See [docs/index.md](docs/index.md).
   the role of a member of an organization (paid plan).
 - [`huggingface_service_account`](docs/resources/service_account.md): a
   service account of an organization, for pipelines and applications.
+-
+  [`huggingface_service_account_token`](docs/resources/service_account_token.md):
+  an access token of a service account; its secret is kept in the state.
 
 ## Data sources
 
