@@ -16,6 +16,8 @@ type fakeOrg struct {
 	Groups []*client.ResourceGroup
 	// Members holds the members, by name.
 	Members map[string]*client.OrgMember
+	// Accounts holds the service accounts.
+	Accounts []*client.ServiceAccount
 }
 
 // org returns an organization of the fake Hub, made on its first use. The
@@ -49,6 +51,10 @@ func (h *fakeHub) serveOrgs(w http.ResponseWriter, r *http.Request, raw []byte) 
 	org := h.org(parts[0])
 	if len(parts) > 1 && parts[1] == "resource-groups" {
 		h.serveResourceGroups(w, r.Method, org, parts[2:], raw)
+		return true
+	}
+	if len(parts) > 1 && parts[1] == "service-accounts" {
+		h.serveServiceAccounts(w, r.Method, parts[0], org, parts[2:], raw)
 		return true
 	}
 	if len(parts) > 1 && parts[1] == "members" {
@@ -219,4 +225,59 @@ func (h *fakeHub) serveResourceGroupUsers(w http.ResponseWriter, method string, 
 		return
 	}
 	_ = json.NewEncoder(w).Encode(group)
+}
+
+// serviceAccounts returns copies of the service accounts of the
+// organization of the tests.
+func (h *fakeHub) serviceAccounts() []client.ServiceAccount {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var accounts []client.ServiceAccount
+	for _, account := range h.org(fakeOrgName).Accounts {
+		accounts = append(accounts, *account)
+	}
+	return accounts
+}
+
+// serveServiceAccounts answers the service-accounts[/{id}] routes: a new
+// account is answered with 201 and its name as fullname.
+func (h *fakeHub) serveServiceAccounts(w http.ResponseWriter, method, name string, org *fakeOrg, parts []string, raw []byte) {
+	if len(parts) == 0 {
+		var body struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		}
+		if err := json.Unmarshal(raw, &body); err != nil || method != http.MethodPost || body.Name == "" {
+			h.fail(w, http.StatusBadRequest, "Invalid input")
+			return
+		}
+		account := &client.ServiceAccount{
+			ID: h.objectID(), User: name + "-" + body.Name, Name: body.Name, Description: body.Description,
+			Tokens: []client.ServiceAccountToken{},
+		}
+		org.Accounts = append(org.Accounts, account)
+		w.WriteHeader(http.StatusCreated)
+		described := map[string]string{"_id": account.ID, "user": account.User, "fullname": account.Name}
+		if account.Description != "" {
+			described["description"] = account.Description
+		}
+		_ = json.NewEncoder(w).Encode(described)
+		return
+	}
+	index := -1
+	for i, account := range org.Accounts {
+		if account.ID == parts[0] {
+			index = i
+		}
+	}
+	switch {
+	case index < 0:
+		h.fail(w, http.StatusNotFound, "Service account not found")
+	case len(parts) == 1 && method == http.MethodGet:
+		_ = json.NewEncoder(w).Encode(org.Accounts[index])
+	case len(parts) == 1 && method == http.MethodDelete:
+		org.Accounts = append(org.Accounts[:index], org.Accounts[index+1:]...)
+	default:
+		h.fail(w, http.StatusNotFound, "Not found")
+	}
 }
