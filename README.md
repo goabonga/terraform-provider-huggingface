@@ -77,6 +77,8 @@ environment variable. See [docs/index.md](docs/index.md).
 -
   [`huggingface_repo_trusted_publisher`](docs/data-sources/repo_trusted_publisher.md):
   a trusted publisher of a repository that exists already.
+- [`huggingface_bucket`](docs/data-sources/bucket.md): a storage bucket of
+  the Hub that exists already.
 
 ## Development
 
