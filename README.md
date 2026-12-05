@@ -137,7 +137,8 @@ They work in the namespace of the token and delete what they create:
   tests that create one fail once that quota is spent;
 - no paid hardware: a Space stays on `cpu-basic`;
 - webhooks that send to `https://example.com/tf-e2e`;
-- private collections named `tf-e2e-*`.
+- private collections named `tf-e2e-*`;
+- private buckets named `tf-e2e-*`.
 
 ## Code quality
 
