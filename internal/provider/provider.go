@@ -139,6 +139,7 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 	return []func() datasource.DataSource{
 		NewCollectionDataSource,
 		NewCollectionItemDataSource,
+		NewRepoBranchDataSource,
 		NewRepoDataSource,
 		NewSpaceHardwareDataSource,
 		NewSpaceVariableDataSource,
