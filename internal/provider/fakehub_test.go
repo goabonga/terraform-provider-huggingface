@@ -50,6 +50,8 @@ type fakeHub struct {
 	buckets map[string]client.Bucket
 	// jobs holds the scheduled jobs, deleted ones included.
 	jobs []*fakeJob
+	// orgs holds what the organizations have, by name.
+	orgs map[string]*fakeOrg
 }
 
 // fakeKey is a variable or a secret of a Space of the fake Hub.
@@ -82,7 +84,7 @@ func newFakeHub(t *testing.T) *fakeHub {
 	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{},
 		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{},
 		files: map[string]map[string]string{}, publishers: map[string][]client.TrustedPublisher{},
-		buckets: map[string]client.Bucket{}}
+		buckets: map[string]client.Bucket{}, orgs: map[string]*fakeOrg{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serveOneCommit))
 	t.Cleanup(h.Close)
 	return h
@@ -219,7 +221,7 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.serveFile(w, r) || h.serveBuckets(w, r, raw) || h.serveJobs(w, r, raw) {
+	if h.serveFile(w, r) || h.serveBuckets(w, r, raw) || h.serveJobs(w, r, raw) || h.serveOrgs(w, r, raw) {
 		return
 	}
 
