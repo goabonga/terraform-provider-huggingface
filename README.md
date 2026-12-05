@@ -6,6 +6,22 @@
 
 OpenTofu and Terraform provider for the Hugging Face Hub.
 
+## Configuration
+
+```hcl
+provider "huggingface" {
+  token = var.huggingface_token
+}
+```
+
+| Attribute | Environment variable | Description |
+| --- | --- | --- |
+| `token` | `HF_TOKEN` | Access token of the Hugging Face Hub. |
+| `endpoint` | `HF_ENDPOINT` | Address of the Hub; `https://huggingface.co` by default. |
+
+An attribute left out of the configuration takes the value of its
+environment variable. See [docs/index.md](docs/index.md).
+
 ## Development
 
 Requires [Go](https://go.dev/) 1.27 or later and `make`.
