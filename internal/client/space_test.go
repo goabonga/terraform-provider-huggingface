@@ -86,3 +86,57 @@ func TestDeleteSpaceSecret(t *testing.T) {
 	}
 	expectCall(t, calls, http.MethodDelete, "/api/spaces/alice/demo/secrets", map[string]any{"key": "API_KEY"})
 }
+
+func TestGetSpaceRuntime(t *testing.T) {
+	c, calls := record(t, http.StatusOK, `{"id": "alice/demo", "runtime": {
+		"stage": "RUNNING", "hardware": {"current": "cpu-basic", "requested": "t4-small"}, "gcTimeout": 3600
+	}}`)
+	got, err := c.GetSpaceRuntime(context.Background(), "alice/demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *got != (SpaceRuntime{Hardware: "t4-small", SleepTime: 3600}) {
+		t.Errorf("got %+v", got)
+	}
+	expectCall(t, calls, http.MethodGet, "/api/spaces/alice/demo", nil)
+}
+
+func TestGetSpaceRuntimeDefaults(t *testing.T) {
+	for _, response := range []string{`{"id": "alice/demo"}`, `{"runtime": {"hardware": {"requested": null}, "gcTimeout": null}}`} {
+		c, _ := record(t, http.StatusOK, response)
+		got, err := c.GetSpaceRuntime(context.Background(), "alice/demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if *got != (SpaceRuntime{Hardware: SpaceHardwareDefault, SleepTime: SpaceSleepNever}) {
+			t.Errorf("%s: got %+v", response, got)
+		}
+	}
+}
+
+func TestSetSpaceHardware(t *testing.T) {
+	c, calls := record(t, http.StatusOK, `{}`)
+	sleep := int64(900)
+	if err := c.SetSpaceHardware(context.Background(), "alice/demo", "t4-small", &sleep); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPost, "/api/spaces/alice/demo/hardware", map[string]any{
+		"flavor": "t4-small", "sleepTimeSeconds": 900,
+	})
+}
+
+func TestSetSpaceHardwareWithoutSleepTime(t *testing.T) {
+	c, calls := record(t, http.StatusOK, `{}`)
+	if err := c.SetSpaceHardware(context.Background(), "alice/demo", "cpu-upgrade", nil); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPost, "/api/spaces/alice/demo/hardware", map[string]any{"flavor": "cpu-upgrade"})
+}
+
+func TestSetSpaceSleepTime(t *testing.T) {
+	c, calls := record(t, http.StatusOK, `{}`)
+	if err := c.SetSpaceSleepTime(context.Background(), "alice/demo", SpaceSleepNever); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPost, "/api/spaces/alice/demo/sleeptime", map[string]any{"seconds": -1})
+}
