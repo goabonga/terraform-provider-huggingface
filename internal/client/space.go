@@ -83,3 +83,59 @@ func (c *Client) SetSpaceSecret(ctx context.Context, repoID string, v SpaceVaria
 func (c *Client) DeleteSpaceSecret(ctx context.Context, repoID, key string) error {
 	return c.deleteSpaceKey(ctx, repoID, spaceSecrets, key)
 }
+
+// SpaceHardwareDefault is the free hardware a Space runs on unless it asks
+// for another one.
+const SpaceHardwareDefault = "cpu-basic"
+
+// SpaceSleepNever is the sleep time of a Space that never goes to sleep.
+const SpaceSleepNever = -1
+
+// SpaceRuntime is how a Space runs.
+type SpaceRuntime struct {
+	// Hardware is the flavor the Space asked for: the one it runs on once
+	// it has restarted.
+	Hardware string
+	// SleepTime is the number of seconds without a visit after which the
+	// Space goes to sleep, or SpaceSleepNever.
+	SleepTime int64
+}
+
+// GetSpaceRuntime reads the hardware and the sleep time of a Space.
+func (c *Client) GetSpaceRuntime(ctx context.Context, repoID string) (*SpaceRuntime, error) {
+	var space struct {
+		Runtime struct {
+			Hardware struct {
+				Requested string `json:"requested"`
+			} `json:"hardware"`
+			GCTimeout *int64 `json:"gcTimeout"`
+		} `json:"runtime"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/api/spaces/"+repoID, nil, &space); err != nil {
+		return nil, err
+	}
+	runtime := SpaceRuntime{Hardware: space.Runtime.Hardware.Requested, SleepTime: SpaceSleepNever}
+	if runtime.Hardware == "" {
+		runtime.Hardware = SpaceHardwareDefault
+	}
+	if space.Runtime.GCTimeout != nil {
+		runtime.SleepTime = *space.Runtime.GCTimeout
+	}
+	return &runtime, nil
+}
+
+// SetSpaceHardware asks for a hardware flavor, which restarts the Space,
+// and sets its sleep time unless sleepTime is nil.
+func (c *Client) SetSpaceHardware(ctx context.Context, repoID, flavor string, sleepTime *int64) error {
+	request := map[string]any{"flavor": flavor}
+	if sleepTime != nil {
+		request["sleepTimeSeconds"] = *sleepTime
+	}
+	return c.do(ctx, http.MethodPost, spacePath(repoID, "hardware"), request, nil)
+}
+
+// SetSpaceSleepTime sets the number of seconds without a visit after which
+// a Space goes to sleep; SpaceSleepNever keeps it awake.
+func (c *Client) SetSpaceSleepTime(ctx context.Context, repoID string, seconds int64) error {
+	return c.do(ctx, http.MethodPost, spacePath(repoID, "sleeptime"), map[string]int64{"seconds": seconds}, nil)
+}
