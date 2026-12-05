@@ -33,6 +33,12 @@ A configuration that requires `goabonga/huggingface` then uses the build:
 
 ```bash
 make test      # unit tests
+make testacc   # acceptance tests
 ```
 
 The unit tests need neither a CLI nor the network.
+
+The acceptance tests (`TestAcc*`) run the provider under a real CLI:
+OpenTofu when `tofu` is installed, Terraform otherwise.
+`make testacc TF=/path/to/terraform` picks another one. They only run
+when `TF_ACC` is set, which `make testacc` does.
