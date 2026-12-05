@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Chris <goabonga@pm.me>
+
+package provider
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// fakeHub is an in-memory Hub for the acceptance tests: they need neither
+// the real Hub nor an account. It knows one user, alice, whose token is
+// hf_alice and who may write to the acme organization.
+type fakeHub struct {
+	*httptest.Server
+	mu    sync.Mutex
+	repos map[string]*fakeRepo
+}
+
+// fakeRepo is a repository of the fake Hub.
+type fakeRepo struct {
+	Type    string
+	ID      string
+	Private bool
+	SDK     string
+}
+
+const (
+	fakeHubToken = "hf_alice"
+	fakeHubUser  = "alice"
+	fakeHubOrg   = "acme"
+)
+
+func newFakeHub(t *testing.T) *fakeHub {
+	t.Helper()
+	h := &fakeHub{repos: map[string]*fakeRepo{}}
+	h.Server = httptest.NewServer(http.HandlerFunc(h.serve))
+	t.Cleanup(h.Close)
+	return h
+}
+
+// providerConfig is the provider block that points at the fake Hub.
+func (h *fakeHub) providerConfig() string {
+	return fmt.Sprintf(`
+provider "huggingface" {
+  endpoint = %q
+  token    = %q
+}
+`, h.URL, fakeHubToken)
+}
+
+// repo returns a copy of a repository, or nil: key is type/namespace/name.
+func (h *fakeHub) repo(key string) *fakeRepo {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if r, ok := h.repos[key]; ok {
+		found := *r
+		return &found
+	}
+	return nil
+}
+
+// count is the number of repositories.
+func (h *fakeHub) count() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.repos)
+}
+
+func (h *fakeHub) fail(w http.ResponseWriter, status int, message string) {
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+}
+
+func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	if r.Header.Get("Authorization") != "Bearer "+fakeHubToken {
+		h.fail(w, http.StatusUnauthorized, "Invalid username or password.")
+		return
+	}
+	var body map[string]any
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	text := func(key string) string {
+		s, _ := body[key].(string)
+		return s
+	}
+	route := r.Method + " " + r.URL.Path
+	switch route {
+	case "GET /api/whoami-v2":
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"type": "user", "id": "42", "name": fakeHubUser, "fullname": "Alice A.",
+			"orgs": []map[string]string{{"name": fakeHubOrg, "fullname": "Acme Inc.", "roleInOrg": "admin"}},
+			"auth": map[string]any{"accessToken": map[string]string{"displayName": "ci", "role": "write"}},
+		})
+		return
+	case "POST /api/repos/create":
+		kind, namespace := text("type"), text("organization")
+		if namespace != fakeHubUser && namespace != fakeHubOrg {
+			h.fail(w, http.StatusForbidden, "You don't have the rights to create a "+kind+" under the namespace \""+namespace+"\"")
+			return
+		}
+		if kind == "space" && text("sdk") == "" {
+			h.fail(w, http.StatusBadRequest, "\"sdk\" is required")
+			return
+		}
+		key := kind + "/" + namespace + "/" + text("name")
+		if _, exists := h.repos[key]; exists {
+			h.fail(w, http.StatusConflict, "You already created this "+kind+" repo")
+			return
+		}
+		private, _ := body["private"].(bool)
+		h.repos[key] = &fakeRepo{Type: kind, ID: namespace + "/" + text("name"), Private: private, SDK: text("sdk")}
+		_ = json.NewEncoder(w).Encode(map[string]string{"name": namespace + "/" + text("name")})
+		return
+	case "POST /api/repos/move":
+		from, to := text("type")+"/"+text("fromRepo"), text("type")+"/"+text("toRepo")
+		repo, exists := h.repos[from]
+		if !exists {
+			h.fail(w, http.StatusNotFound, "Repository not found")
+			return
+		}
+		if _, taken := h.repos[to]; taken {
+			h.fail(w, http.StatusConflict, "A repository already has this name")
+			return
+		}
+		delete(h.repos, from)
+		repo.ID = text("toRepo")
+		h.repos[to] = repo
+		return
+	case "DELETE /api/repos/delete":
+		key := text("type") + "/" + text("organization") + "/" + text("name")
+		if _, exists := h.repos[key]; !exists {
+			h.fail(w, http.StatusNotFound, "Repository not found")
+			return
+		}
+		delete(h.repos, key)
+		return
+	}
+
+	// /api/{type}s/{namespace}/{name}[/{action}]
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
+	if !strings.HasPrefix(r.URL.Path, "/api/") || len(parts) < 3 {
+		h.fail(w, http.StatusNotFound, "Not found")
+		return
+	}
+	repo, exists := h.repos[strings.TrimSuffix(parts[0], "s")+"/"+parts[1]+"/"+parts[2]]
+	if !exists {
+		h.fail(w, http.StatusNotFound, "Repository not found")
+		return
+	}
+	action := strings.Join(parts[3:], "/")
+	switch r.Method + " " + action {
+	case "GET ":
+		answer := map[string]any{"id": repo.ID, "private": repo.Private}
+		if repo.Type == "space" {
+			answer["sdk"] = repo.SDK
+		}
+		_ = json.NewEncoder(w).Encode(answer)
+	case "PUT settings":
+		if private, ok := body["private"].(bool); ok {
+			repo.Private = private
+		}
+		_ = json.NewEncoder(w).Encode(map[string]bool{"private": repo.Private})
+	default:
+		h.fail(w, http.StatusNotFound, "Not found")
+	}
+}
