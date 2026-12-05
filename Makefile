@@ -6,6 +6,11 @@ GO ?= go
 # Terraform otherwise.
 TF ?= $(shell command -v tofu || command -v terraform)
 ACC_ENV = TF_ACC=1 TF_ACC_TERRAFORM_PATH=$(TF)
+# terraform-plugin-testing looks for the provider at the address the CLI
+# gives it: the one of the OpenTofu registry under tofu.
+ifeq ($(notdir $(TF)),tofu)
+ACC_ENV += TF_ACC_PROVIDER_HOST=registry.opentofu.org TF_ACC_PROVIDER_NAMESPACE=hashicorp
+endif
 # The development tools are pinned in tools/go.mod.
 TOOL = $(GO) tool -modfile=tools/go.mod
 
