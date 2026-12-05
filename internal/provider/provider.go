@@ -122,7 +122,9 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 
 // Resources lists the resources of the provider.
 func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
-	return nil
+	return []func() resource.Resource{
+		NewRepoResource,
+	}
 }
 
 // DataSources lists the data sources of the provider.

@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Chris <goabonga@pm.me>
+
+package provider
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/goabonga/terraform-provider-huggingface/internal/client"
+)
+
+var (
+	_ resource.Resource                   = (*repoResource)(nil)
+	_ resource.ResourceWithConfigure      = (*repoResource)(nil)
+	_ resource.ResourceWithImportState    = (*repoResource)(nil)
+	_ resource.ResourceWithModifyPlan     = (*repoResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*repoResource)(nil)
+)
+
+// spaceSDKs are the SDKs a Space runs.
+var spaceSDKs = []string{"gradio", "docker", "static"}
+
+// repoResource is the huggingface_repo resource: a model, a dataset or a
+// Space.
+type repoResource struct {
+	client *client.Client
+}
+
+// repoModel is the state of the resource.
+type repoModel struct {
+	ID        types.String `tfsdk:"id"`
+	Type      types.String `tfsdk:"type"`
+	Namespace types.String `tfsdk:"namespace"`
+	Name      types.String `tfsdk:"name"`
+	Private   types.Bool   `tfsdk:"private"`
+	SDK       types.String `tfsdk:"sdk"`
+	RepoID    types.String `tfsdk:"repo_id"`
+	URL       types.String `tfsdk:"url"`
+}
+
+// ref names the repository of the model.
+func (m *repoModel) ref() client.RepoRef {
+	return client.RepoRef{
+		Type:      m.Type.ValueString(),
+		Namespace: m.Namespace.ValueString(),
+		Name:      m.Name.ValueString(),
+	}
+}
+
+// setRef fills what derives from the name of the repository.
+func (m *repoModel) setRef(hub *client.Client, ref client.RepoRef) {
+	m.Type = types.StringValue(ref.Type)
+	m.Namespace = types.StringValue(ref.Namespace)
+	m.Name = types.StringValue(ref.Name)
+	m.ID = types.StringValue(repoImportID(ref))
+	m.RepoID = types.StringValue(ref.ID())
+	m.URL = types.StringValue(hub.RepoURL(ref))
+}
+
+// repoImportID is the identifier of a repository in the state and for an
+// import: type/namespace/name.
+func repoImportID(ref client.RepoRef) string {
+	return ref.Type + "/" + ref.ID()
+}
+
+// parseRepoImportID reads type/namespace/name.
+func parseRepoImportID(id string) (client.RepoRef, error) {
+	parts := strings.Split(id, "/")
+	if len(parts) != 3 || parts[1] == "" || parts[2] == "" {
+		return client.RepoRef{}, fmt.Errorf("%q is not type/namespace/name, such as space/alice/demo", id)
+	}
+	for _, t := range client.RepoTypes {
+		if parts[0] == t {
+			return client.RepoRef{Type: parts[0], Namespace: parts[1], Name: parts[2]}, nil
+		}
+	}
+	return client.RepoRef{}, fmt.Errorf("%q is not a type of repository: use %s",
+		parts[0], strings.Join(client.RepoTypes, ", "))
+}
+
+// NewRepoResource returns the huggingface_repo resource.
+func NewRepoResource() resource.Resource {
+	return &repoResource{}
+}
+
+func (r *repoResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_repo"
+}
+
+func (r *repoResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "A repository of the Hub: a model, a dataset or a Space. " +
+			"Deleting the resource deletes the repository and everything it holds.",
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Description: "Identifier of the resource: `type/namespace/name`.",
+				Computed:    true,
+			},
+			"type": schema.StringAttribute{
+				Description: "Kind of repository: `model`, `dataset` or `space`. Defaults to `model`. " +
+					"Changing it replaces the repository.",
+				Optional: true,
+				Computed: true,
+				Default:  stringdefault.StaticString(client.RepoTypeModel),
+				Validators: []validator.String{
+					stringvalidator.OneOf(client.RepoTypes...),
+				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"namespace": schema.StringAttribute{
+				Description: "User or organization that owns the repository. Defaults to the owner of " +
+					"the token. Changing it transfers the repository.",
+				Optional: true,
+				Computed: true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"name": schema.StringAttribute{
+				Description: "Name of the repository in its namespace. Changing it renames the repository.",
+				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
+			},
+			"private": schema.BoolAttribute{
+				Description: "Whether the repository is private. Defaults to `false`.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"sdk": schema.StringAttribute{
+				Description: "SDK of a Space: `gradio`, `docker` or `static`. Required for a Space, " +
+					"not allowed otherwise. Changing it replaces the Space.",
+				Optional: true,
+				Validators: []validator.String{
+					stringvalidator.OneOf(spaceSDKs...),
+				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"repo_id": schema.StringAttribute{
+				Description: "Identifier of the repository on the Hub: `namespace/name`.",
+				Computed:    true,
+			},
+			"url": schema.StringAttribute{
+				Description: "Address of the page of the repository.",
+				Computed:    true,
+			},
+		},
+	}
+}
+
+func (r *repoResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	r.client = hubClient(req.ProviderData, &resp.Diagnostics)
+}
+
+// ValidateConfig ties the SDK to the kind of repository.
+func (r *repoResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config repoModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() || config.Type.IsUnknown() || config.SDK.IsUnknown() {
+		return
+	}
+	kind := client.RepoTypeModel
+	if !config.Type.IsNull() {
+		kind = config.Type.ValueString()
+	}
+	switch {
+	case kind == client.RepoTypeSpace && config.SDK.IsNull():
+		resp.Diagnostics.AddAttributeError(path.Root("sdk"), "Missing SDK",
+			"A Space needs an SDK: set sdk to "+strings.Join(spaceSDKs, ", ")+".")
+	case kind != client.RepoTypeSpace && !config.SDK.IsNull():
+		resp.Diagnostics.AddAttributeError(path.Root("sdk"), "Unexpected SDK",
+			"Only a Space has an SDK: remove sdk or set type to space.")
+	}
+}
+
+// ModifyPlan shows the identifiers that derive from the name of the
+// repository as soon as it is known.
+func (r *repoResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.client == nil {
+		return
+	}
+	var plan repoModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if plan.Type.IsUnknown() || plan.Namespace.IsUnknown() || plan.Name.IsUnknown() {
+		return
+	}
+	plan.setRef(r.client, plan.ref())
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
+}
+
+func (r *repoResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan repoModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	ref := plan.ref()
+	if plan.Namespace.IsUnknown() || plan.Namespace.IsNull() {
+		who, err := r.client.WhoAmI(ctx)
+		if err != nil {
+			addHubError(&resp.Diagnostics, "Unable to read the owner of the token", err)
+			return
+		}
+		ref.Namespace = who.Name
+	}
+	err := r.client.CreateRepo(ctx, ref, client.CreateRepoOptions{
+		Private: plan.Private.ValueBool(),
+		SDK:     plan.SDK.ValueString(),
+	})
+	if err != nil {
+		addHubError(&resp.Diagnostics, "Unable to create the "+ref.Type+" "+ref.ID(), err)
+		return
+	}
+	plan.setRef(r.client, ref)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *repoResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state repoModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	ref := state.ref()
+	repo, err := r.client.GetRepo(ctx, ref)
+	if client.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if err != nil {
+		addHubError(&resp.Diagnostics, "Unable to read the "+ref.Type+" "+ref.ID(), err)
+		return
+	}
+	// The Hub answers a renamed repository under its old name.
+	if namespace, name, ok := strings.Cut(repo.ID, "/"); ok {
+		ref.Namespace, ref.Name = namespace, name
+	}
+	state.setRef(r.client, ref)
+	state.Private = types.BoolValue(repo.Private)
+	state.SDK = types.StringNull()
+	if ref.Type == client.RepoTypeSpace {
+		state.SDK = types.StringValue(repo.SDK)
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *repoResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state repoModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	from, to := state.ref(), plan.ref()
+	if from != to {
+		if err := r.client.MoveRepo(ctx, from, to); err != nil {
+			addHubError(&resp.Diagnostics, "Unable to move the "+from.Type+" "+from.ID()+" to "+to.ID(), err)
+			return
+		}
+		// The repository has moved: the state follows it, whatever happens
+		// next.
+		state.setRef(r.client, to)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	}
+	if !plan.Private.Equal(state.Private) {
+		if err := r.client.SetRepoPrivate(ctx, to, plan.Private.ValueBool()); err != nil {
+			addHubError(&resp.Diagnostics, "Unable to change the visibility of the "+to.Type+" "+to.ID(), err)
+			return
+		}
+	}
+	plan.setRef(r.client, to)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *repoResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state repoModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	ref := state.ref()
+	if err := r.client.DeleteRepo(ctx, ref); err != nil && !client.IsNotFound(err) {
+		addHubError(&resp.Diagnostics, "Unable to delete the "+ref.Type+" "+ref.ID(), err)
+	}
+}
+
+func (r *repoResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	ref, err := parseRepoImportID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import identifier", err.Error())
+		return
+	}
+	var state repoModel
+	state.setRef(r.client, ref)
+	state.Private = types.BoolNull()
+	state.SDK = types.StringNull()
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
