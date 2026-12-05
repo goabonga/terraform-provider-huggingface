@@ -9,7 +9,7 @@ ACC_ENV = TF_ACC=1 TF_ACC_TERRAFORM_PATH=$(TF)
 # The development tools are pinned in tools/go.mod.
 TOOL = $(GO) tool -modfile=tools/go.mod
 
-.PHONY: help build test testacc format format-check lint
+.PHONY: help build test testacc format format-check lint docs docs-check
 .DEFAULT_GOAL := help
 
 help: ## Show the targets.
@@ -34,3 +34,9 @@ format-check: ## Check the formatting without modifying files.
 lint: ## Analyse the sources with golangci-lint and check that go.mod is tidy.
 	$(TOOL) golangci-lint run
 	$(GO) mod tidy -diff
+
+docs: ## Generate docs/ from the schema and examples/ with tfplugindocs.
+	$(TOOL) tfplugindocs generate --provider-name huggingface
+
+docs-check: docs ## Check that docs/ is what make docs generates.
+	@test -z "$$(git status --porcelain -- docs examples)" || { git status --short -- docs examples; git diff -- docs examples; exit 1; }
