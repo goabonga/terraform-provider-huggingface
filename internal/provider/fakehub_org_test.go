@@ -273,10 +273,54 @@ func (h *fakeHub) serveServiceAccounts(w http.ResponseWriter, method, name strin
 	switch {
 	case index < 0:
 		h.fail(w, http.StatusNotFound, "Service account not found")
+	case len(parts) > 1 && parts[1] == "tokens":
+		h.serveServiceAccountTokens(w, method, org.Accounts[index], parts[2:], raw)
 	case len(parts) == 1 && method == http.MethodGet:
 		_ = json.NewEncoder(w).Encode(org.Accounts[index])
 	case len(parts) == 1 && method == http.MethodDelete:
 		org.Accounts = append(org.Accounts[:index], org.Accounts[index+1:]...)
+	default:
+		h.fail(w, http.StatusNotFound, "Not found")
+	}
+}
+
+// serveServiceAccountTokens answers the tokens[/{id}] routes of a service
+// account: the secret of a token is only in the answer that creates it.
+func (h *fakeHub) serveServiceAccountTokens(w http.ResponseWriter, method string, account *client.ServiceAccount, parts []string, raw []byte) {
+	var body struct {
+		DisplayName string   `json:"displayName"`
+		Permissions []string `json:"permissions"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil && method != http.MethodDelete {
+		h.fail(w, http.StatusBadRequest, "Invalid input")
+		return
+	}
+	if len(parts) == 0 {
+		if method != http.MethodPost {
+			h.fail(w, http.StatusNotFound, "Not found")
+			return
+		}
+		token := client.ServiceAccountToken{ID: h.objectID(), DisplayName: body.DisplayName, Permissions: body.Permissions}
+		account.Tokens = append(account.Tokens, token)
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{"token": "hf_" + token.ID, "tokenInfo": token})
+		return
+	}
+	index := -1
+	for i, token := range account.Tokens {
+		if token.ID == parts[0] {
+			index = i
+		}
+	}
+	switch {
+	case index < 0 || len(parts) != 1:
+		h.fail(w, http.StatusNotFound, "Token not found")
+	case method == http.MethodPatch:
+		account.Tokens[index].DisplayName = body.DisplayName
+		account.Tokens[index].Permissions = body.Permissions
+		_ = json.NewEncoder(w).Encode(account.Tokens[index])
+	case method == http.MethodDelete:
+		account.Tokens = append(account.Tokens[:index], account.Tokens[index+1:]...)
 	default:
 		h.fail(w, http.StatusNotFound, "Not found")
 	}
