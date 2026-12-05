@@ -6,6 +6,7 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -34,6 +35,9 @@ type fakeHub struct {
 	// refs holds the branches and the tags of the repositories that have
 	// some, by type/namespace/name.
 	refs map[string]*fakeRefs
+	// files holds the files of the branches that have some, by
+	// type/namespace/name@branch, then by path.
+	files map[string]map[string]string
 }
 
 // fakeKey is a variable or a secret of a Space of the fake Hub.
@@ -64,7 +68,8 @@ const (
 func newFakeHub(t *testing.T) *fakeHub {
 	t.Helper()
 	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{},
-		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{}}
+		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{},
+		files: map[string]map[string]string{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serve))
 	t.Cleanup(h.Close)
 	return h
@@ -129,10 +134,13 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusUnauthorized, "Invalid username or password.")
 		return
 	}
-	var body map[string]any
+	// A commit is JSON lines: the routes that take one read the raw body.
+	var raw []byte
 	if r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		raw, _ = io.ReadAll(r.Body)
 	}
+	var body map[string]any
+	_ = json.Unmarshal(raw, &body)
 	text := func(key string) string {
 		s, _ := body[key].(string)
 		return s
@@ -198,6 +206,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.serveFile(w, r) {
+		return
+	}
+
 	// /api/{type}s/{namespace}/{name}[/{action}]
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
 	if !strings.HasPrefix(r.URL.Path, "/api/") || len(parts) < 3 {
@@ -211,6 +223,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(parts) > 3 && (parts[3] == "refs" || parts[3] == "branch" || parts[3] == "tag") {
 		h.serveRefs(w, r.Method, strings.TrimSuffix(parts[0], "s")+"/"+parts[1]+"/"+parts[2], parts[3], strings.Join(parts[4:], "/"), body)
+		return
+	}
+	if len(parts) > 3 && (parts[3] == "paths-info" || parts[3] == "commit") {
+		h.serveFiles(w, strings.TrimSuffix(parts[0], "s")+"/"+parts[1]+"/"+parts[2], parts[3], strings.Join(parts[4:], "/"), raw)
 		return
 	}
 	action := strings.Join(parts[3:], "/")
