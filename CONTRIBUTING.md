@@ -34,8 +34,10 @@ uv tool run multicz validate --strict
 
 A change of the provider comes with its unit tests, its acceptance tests
 (`TestAcc*`, which the `ci` workflow runs with both OpenTofu and Terraform),
-its example in `examples/` and the documentation `make docs` generates in
-`docs/`.
+its end-to-end test in `e2e/` (run with `make e2e` and your own `HF_TOKEN`:
+the `ci` workflow has no access to the Hub, and the readme lists the
+variables of these tests), its example in `examples/` and the documentation
+`make docs` generates in `docs/`.
 
 ## Commit messages
 

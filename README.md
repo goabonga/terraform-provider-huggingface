@@ -38,6 +38,7 @@ A configuration that requires `goabonga/huggingface` then uses the build:
 ```bash
 make test      # unit tests
 make testacc   # acceptance tests
+make e2e       # end-to-end tests against the Hub
 ```
 
 The unit tests need neither a CLI nor the network.
@@ -46,6 +47,18 @@ The acceptance tests (`TestAcc*`) run the provider under a real CLI:
 OpenTofu when `tofu` is installed, Terraform otherwise.
 `make testacc TF=/path/to/terraform` picks another one. They only run
 when `TF_ACC` is set, which `make testacc` does.
+
+The end-to-end tests (`e2e/`, with
+[terratest](https://terratest.gruntwork.io/)) run the built provider against
+the real Hub, under the same CLI as the acceptance tests. They only run on
+your machine: the `ci` workflow has no access to the Hub. One of them runs
+alone with `make build`, then `go test -count=1 -v -run
+TestE2EWhoamiDataSource ./...` in `e2e/`.
+
+| Variable | What it is for |
+| --- | --- |
+| `HF_TOKEN` | Access token with the write role, of the account the tests work in. Required. |
+| `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
 
 ## Code quality
 
