@@ -35,6 +35,8 @@ environment variable. See [docs/index.md](docs/index.md).
   access token, its organizations and the role of the token.
 - [`huggingface_repo`](docs/data-sources/repo.md): a model, a dataset or a
   Space that exists already.
+- [`huggingface_space_variable`](docs/data-sources/space_variable.md): a
+  variable of a Space that exists already.
 
 ## Development
 
