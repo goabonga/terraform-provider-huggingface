@@ -109,6 +109,9 @@ environment variable. See [docs/index.md](docs/index.md).
   a member of an organization and its role.
 - [`huggingface_service_account`](docs/data-sources/service_account.md): a
   service account of an organization that exists already.
+-
+  [`huggingface_organization_network_security`](docs/data-sources/organization_network_security.md):
+  the network security settings of an organization.
 
 ## Development
 
