@@ -68,3 +68,12 @@ make docs-check   # fail when docs/ is out of date
 tfplugindocs reads the schema with the `terraform` of the `PATH`, and
 downloads the latest Terraform into a temporary folder when there is
 none.
+
+## Release archives
+
+```bash
+make snapshot   # dist/: one zip per platform and their SHA-256 sums
+```
+
+[GoReleaser](https://goreleaser.com/) builds what a release ships, for
+the current commit and without publishing anything.
