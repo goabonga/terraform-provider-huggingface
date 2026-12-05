@@ -80,12 +80,24 @@ func apply(t *testing.T, opts *terraform.Options) {
 // update one resource without creating or destroying anything.
 func applyInPlace(t *testing.T, opts *terraform.Options) {
 	t.Helper()
-	plan := terraform.PlanContext(t, t.Context(), opts)
+	plan := terraformPlan(t, opts)
 	if !strings.Contains(plan, "0 to add, 1 to change, 0 to destroy") {
 		t.Errorf("the change is not an update in place:\n%s", plan)
 	}
-	terraform.ApplyContext(t, t.Context(), opts)
+	terraformApply(t, opts)
 	expectNoChange(t, opts)
+}
+
+// terraformPlan returns the plan of the configuration as the CLI prints it.
+func terraformPlan(t *testing.T, opts *terraform.Options) string {
+	t.Helper()
+	return terraform.PlanContext(t, t.Context(), opts)
+}
+
+// terraformApply applies the configuration.
+func terraformApply(t *testing.T, opts *terraform.Options) {
+	t.Helper()
+	terraform.ApplyContext(t, t.Context(), opts)
 }
 
 // output reads an output of the configuration.
