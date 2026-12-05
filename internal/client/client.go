@@ -5,6 +5,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -99,17 +100,41 @@ func (c *Client) WhoAmI(ctx context.Context) (*WhoAmI, error) {
 		return nil, ErrNoToken
 	}
 	var who WhoAmI
-	if err := c.get(ctx, "/api/whoami-v2", &who); err != nil {
+	if err := c.do(ctx, http.MethodGet, "/api/whoami-v2", nil, &who); err != nil {
 		return nil, err
 	}
 	return &who, nil
 }
 
-// get decodes the JSON response of an authenticated GET into out.
-func (c *Client) get(ctx context.Context, path string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint+path, http.NoBody)
+// Endpoint is the address of the Hub of the client, without a trailing slash.
+func (c *Client) Endpoint() string {
+	return c.endpoint
+}
+
+// IsNotFound reports whether err is the answer of the Hub for something
+// that does not exist.
+func IsNotFound(err error) bool {
+	var failure *Error
+	return errors.As(err, &failure) && failure.StatusCode == http.StatusNotFound
+}
+
+// do sends an authenticated request, with in as its JSON body unless it is
+// nil, and decodes the JSON response into out unless it is nil.
+func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	var payload io.Reader = http.NoBody
+	if in != nil {
+		encoded, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		payload = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, payload)
 	if err != nil {
 		return err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", c.userAgent)
@@ -133,8 +158,11 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 		_ = json.Unmarshal(body, &failure)
 		return &Error{StatusCode: resp.StatusCode, Message: failure.Error}
 	}
+	if out == nil {
+		return nil
+	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("hub: GET %s: %w", path, err)
+		return fmt.Errorf("hub: %s %s: %w", method, path, err)
 	}
 	return nil
 }
