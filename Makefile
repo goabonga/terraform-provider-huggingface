@@ -6,8 +6,10 @@ GO ?= go
 # Terraform otherwise.
 TF ?= $(shell command -v tofu || command -v terraform)
 ACC_ENV = TF_ACC=1 TF_ACC_TERRAFORM_PATH=$(TF)
+# The development tools are pinned in tools/go.mod.
+TOOL = $(GO) tool -modfile=tools/go.mod
 
-.PHONY: help build test testacc
+.PHONY: help build test testacc format format-check lint
 .DEFAULT_GOAL := help
 
 help: ## Show the targets.
@@ -22,3 +24,13 @@ test: ## Run the unit tests.
 testacc: ## Run the acceptance tests with OpenTofu or Terraform (TF=path).
 	@test -n "$(TF)" || { echo "tofu or terraform is required (TF=path)"; exit 1; }
 	$(ACC_ENV) $(GO) test -count=1 -timeout 30m -run '^TestAcc' -v ./...
+
+format: ## Format the sources with gofmt and goimports.
+	$(TOOL) golangci-lint fmt
+
+format-check: ## Check the formatting without modifying files.
+	$(TOOL) golangci-lint fmt --diff
+
+lint: ## Analyse the sources with golangci-lint and check that go.mod is tidy.
+	$(TOOL) golangci-lint run
+	$(GO) mod tidy -diff
