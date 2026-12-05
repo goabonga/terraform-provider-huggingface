@@ -118,45 +118,21 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &failure) && failure.StatusCode == http.StatusNotFound
 }
 
-// do sends an authenticated request, with in as its JSON body unless it is
-// nil, and decodes the JSON response into out unless it is nil.
+// do sends a request with in as its JSON body unless it is nil, and decodes
+// the JSON response into out unless it is nil.
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
-	var payload io.Reader = http.NoBody
+	var encoded []byte
+	contentType := ""
 	if in != nil {
-		encoded, err := json.Marshal(in)
-		if err != nil {
+		var err error
+		if encoded, err = json.Marshal(in); err != nil {
 			return err
 		}
-		payload = bytes.NewReader(encoded)
+		contentType = "application/json"
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, payload)
+	body, err := c.send(ctx, method, path, contentType, encoded)
 	if err != nil {
 		return err
-	}
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", c.userAgent)
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		var failure struct {
-			Error string `json:"error"`
-		}
-		// The body of an error is not always JSON: the status is enough.
-		_ = json.Unmarshal(body, &failure)
-		return &Error{StatusCode: resp.StatusCode, Message: failure.Error}
 	}
 	if out == nil {
 		return nil
@@ -165,4 +141,44 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		return fmt.Errorf("hub: %s %s: %w", method, path, err)
 	}
 	return nil
+}
+
+// send sends an authenticated request, with payload as its body of the
+// given content type unless it is empty, and returns the body of the
+// response, of which at most maxBody bytes are read.
+func (c *Client) send(ctx context.Context, method, path, contentType string, payload []byte) ([]byte, error) {
+	var reader io.Reader = http.NoBody
+	if contentType != "" {
+		reader = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, reader)
+	if err != nil {
+		return nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", c.userAgent)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		var failure struct {
+			Error string `json:"error"`
+		}
+		// The body of an error is not always JSON: the status is enough.
+		_ = json.Unmarshal(body, &failure)
+		return nil, &Error{StatusCode: resp.StatusCode, Message: failure.Error}
+	}
+	return body, nil
 }
