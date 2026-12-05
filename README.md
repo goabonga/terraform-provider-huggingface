@@ -1,5 +1,9 @@
 # terraform-provider-huggingface
 
+[![ci](https://github.com/goabonga/terraform-provider-huggingface/actions/workflows/ci.yml/badge.svg)](https://github.com/goabonga/terraform-provider-huggingface/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/goabonga/terraform-provider-huggingface)](https://github.com/goabonga/terraform-provider-huggingface/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 OpenTofu and Terraform provider for the Hugging Face Hub.
 
 ## Development
