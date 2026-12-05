@@ -54,6 +54,8 @@ environment variable. See [docs/index.md](docs/index.md).
   exists already.
 - [`huggingface_collection`](docs/data-sources/collection.md): a collection
   that exists already, with what it holds.
+- [`huggingface_collection_item`](docs/data-sources/collection_item.md):
+  something a collection holds already.
 
 ## Development
 
