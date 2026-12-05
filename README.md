@@ -58,6 +58,9 @@ environment variable. See [docs/index.md](docs/index.md).
 -
   [`huggingface_resource_group_member`](docs/resources/resource_group_member.md):
   a member of a resource group and its role in the group.
+-
+  [`huggingface_organization_member`](docs/resources/organization_member.md):
+  the role of a member of an organization (paid plan).
 
 ## Data sources
 
