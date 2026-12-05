@@ -31,6 +31,8 @@ environment variable. See [docs/index.md](docs/index.md).
 
 - [`huggingface_whoami`](docs/data-sources/whoami.md): the owner of the
   access token, its organizations and the role of the token.
+- [`huggingface_repo`](docs/data-sources/repo.md): a model, a dataset or a
+  Space that exists already.
 
 ## Development
 
