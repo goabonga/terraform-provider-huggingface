@@ -66,6 +66,9 @@ environment variable. See [docs/index.md](docs/index.md).
 -
   [`huggingface_service_account_token`](docs/resources/service_account_token.md):
   an access token of a service account; its secret is kept in the state.
+-
+  [`huggingface_organization_network_security`](docs/resources/organization_network_security.md):
+  the network security settings of an organization (Enterprise plan).
 
 ## Data sources
 
