@@ -14,13 +14,15 @@ import (
 // fakeOrg is what the fake Hub holds of an organization.
 type fakeOrg struct {
 	Groups []*client.ResourceGroup
+	// Members holds the members, by name.
+	Members map[string]*client.OrgMember
 }
 
 // org returns an organization of the fake Hub, made on its first use. The
 // caller holds the lock.
 func (h *fakeHub) org(name string) *fakeOrg {
 	if h.orgs[name] == nil {
-		h.orgs[name] = &fakeOrg{}
+		h.orgs[name] = &fakeOrg{Members: map[string]*client.OrgMember{}}
 	}
 	return h.orgs[name]
 }
@@ -49,8 +51,63 @@ func (h *fakeHub) serveOrgs(w http.ResponseWriter, r *http.Request, raw []byte) 
 		h.serveResourceGroups(w, r.Method, org, parts[2:], raw)
 		return true
 	}
+	if len(parts) > 1 && parts[1] == "members" {
+		h.serveOrgMembers(w, r, org, parts[2:], raw)
+		return true
+	}
 	h.fail(w, http.StatusNotFound, "Not found")
 	return true
+}
+
+// fakeOrgName is the organization of the tests.
+const fakeOrgName = "acme"
+
+// addOrgMember puts a member in the organization of the tests, as if the
+// user had joined it before the test.
+func (h *fakeHub) addOrgMember(username, role string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.org(fakeOrgName).Members[username] = &client.OrgMember{User: username, Fullname: strings.ToUpper(username[:1]) + username[1:], Role: role}
+}
+
+// orgMemberRole returns the role of a member of the organization of the
+// tests, empty for someone who is not one.
+func (h *fakeHub) orgMemberRole(username string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if member := h.org(fakeOrgName).Members[username]; member != nil {
+		return member.Role
+	}
+	return ""
+}
+
+// serveOrgMembers answers members and members/{username}/role. The search
+// of the list matches the start of a name.
+func (h *fakeHub) serveOrgMembers(w http.ResponseWriter, r *http.Request, org *fakeOrg, parts []string, raw []byte) {
+	if len(parts) == 0 && r.Method == http.MethodGet {
+		found := []*client.OrgMember{}
+		for name, member := range org.Members {
+			if strings.HasPrefix(name, r.URL.Query().Get("search")) {
+				found = append(found, member)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(found)
+		return
+	}
+	var body struct {
+		Role string `json:"role"`
+	}
+	_ = json.Unmarshal(raw, &body)
+	switch {
+	case len(parts) != 2 || parts[1] != "role" || r.Method != http.MethodPut:
+		h.fail(w, http.StatusNotFound, "Not found")
+	case org.Members[parts[0]] == nil:
+		h.fail(w, http.StatusNotFound, "User is not a member of the organization")
+	case body.Role == "":
+		h.fail(w, http.StatusBadRequest, "Invalid input")
+	default:
+		org.Members[parts[0]].Role = body.Role
+	}
 }
 
 // serveResourceGroups answers the resource-groups[/{id}] routes.
