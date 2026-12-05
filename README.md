@@ -137,6 +137,7 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 | --- | --- |
 | `HF_TOKEN` | Access token with the write role, of the account the tests work in. Required. |
 | `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
+| `HF_E2E_ORG` | Name of an organization the token administers, with a Team or Enterprise plan. The tests of the resources of an organization are skipped without it. |
 
 They work in the namespace of the token and delete what they create:
 
@@ -147,7 +148,8 @@ They work in the namespace of the token and delete what they create:
 - webhooks that send to `https://example.com/tf-e2e`;
 - private collections named `tf-e2e-*`;
 - private buckets named `tf-e2e-*`;
-- a scheduled job on `cpu-basic` that never runs: it is suspended.
+- a scheduled job on `cpu-basic` that never runs: it is suspended;
+- resource groups named `tf-e2e-*` in `HF_E2E_ORG`.
 
 ## Code quality
 
