@@ -148,6 +148,7 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 		NewBucketDataSource,
 		NewCollectionDataSource,
 		NewCollectionItemDataSource,
+		NewOrganizationMemberDataSource,
 		NewRepoBranchDataSource,
 		NewRepoFileDataSource,
 		NewRepoDataSource,
