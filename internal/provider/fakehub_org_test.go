@@ -84,6 +84,10 @@ func (h *fakeHub) serveResourceGroups(w http.ResponseWriter, method string, org 
 		return
 	}
 	group := org.Groups[index]
+	if len(parts) > 1 && parts[1] == "users" {
+		h.serveResourceGroupUsers(w, method, group, parts[2:], raw)
+		return
+	}
 	switch {
 	case len(parts) == 1 && method == http.MethodGet:
 	case len(parts) == 1 && method == http.MethodPatch:
@@ -99,6 +103,62 @@ func (h *fakeHub) serveResourceGroups(w http.ResponseWriter, method string, org 
 		return
 	default:
 		h.fail(w, http.StatusNotFound, "Not found")
+		return
+	}
+	_ = json.NewEncoder(w).Encode(group)
+}
+
+// serveResourceGroupUsers answers the users[/{username}] routes of a
+// resource group. A member who inherits its role has the read one.
+func (h *fakeHub) serveResourceGroupUsers(w http.ResponseWriter, method string, group *client.ResourceGroup, parts []string, raw []byte) {
+	member := func(name, role string) client.ResourceGroupUser {
+		user := client.ResourceGroupUser{Name: name, AssignedRole: role, Role: role}
+		if role == client.RoleInherit {
+			user.Role = client.RoleRead
+		}
+		return user
+	}
+	if len(parts) == 0 {
+		var body struct {
+			Users []struct {
+				User string `json:"user"`
+				Role string `json:"role"`
+			} `json:"users"`
+		}
+		if err := json.Unmarshal(raw, &body); err != nil || method != http.MethodPost || len(body.Users) == 0 {
+			h.fail(w, http.StatusBadRequest, "Invalid input")
+			return
+		}
+		for _, user := range body.Users {
+			if group.User(user.User) != nil {
+				h.fail(w, http.StatusConflict, user.User+" is already in the resource group")
+				return
+			}
+			group.Users = append(group.Users, member(user.User, user.Role))
+		}
+		_ = json.NewEncoder(w).Encode(group)
+		return
+	}
+	index := -1
+	for i, user := range group.Users {
+		if user.Name == parts[0] {
+			index = i
+		}
+	}
+	var body struct {
+		Role string `json:"role"`
+	}
+	_ = json.Unmarshal(raw, &body)
+	switch {
+	case index < 0 || len(parts) != 1:
+		h.fail(w, http.StatusNotFound, "User not found in the resource group")
+		return
+	case method == http.MethodPatch && body.Role != "":
+		group.Users[index] = member(parts[0], body.Role)
+	case method == http.MethodDelete:
+		group.Users = append(group.Users[:index], group.Users[index+1:]...)
+	default:
+		h.fail(w, http.StatusBadRequest, "Invalid input")
 		return
 	}
 	_ = json.NewEncoder(w).Encode(group)
