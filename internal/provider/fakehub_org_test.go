@@ -18,6 +18,8 @@ type fakeOrg struct {
 	Members map[string]*client.OrgMember
 	// Accounts holds the service accounts.
 	Accounts []*client.ServiceAccount
+	// Security is the network security settings.
+	Security client.NetworkSecurity
 }
 
 // org returns an organization of the fake Hub, made on its first use. The
@@ -51,6 +53,27 @@ func (h *fakeHub) serveOrgs(w http.ResponseWriter, r *http.Request, raw []byte) 
 	org := h.org(parts[0])
 	if len(parts) > 1 && parts[1] == "resource-groups" {
 		h.serveResourceGroups(w, r.Method, org, parts[2:], raw)
+		return true
+	}
+	if strings.Join(parts[1:], "/") == "settings/network-security" {
+		// An organization without the plan of these settings.
+		if parts[0] != fakeOrgName {
+			h.fail(w, http.StatusForbidden, "Authorization error.")
+			return true
+		}
+		if r.Method == http.MethodPatch {
+			var settings client.NetworkSecurity
+			if err := json.Unmarshal(raw, &settings); err != nil || settings.IPRanges == nil {
+				h.fail(w, http.StatusBadRequest, "Invalid input")
+				return true
+			}
+			org.Security = settings
+		}
+		described := org.Security
+		if described.IPRanges == nil {
+			described.IPRanges = []string{}
+		}
+		_ = json.NewEncoder(w).Encode(described)
 		return true
 	}
 	if len(parts) > 1 && parts[1] == "service-accounts" {
@@ -324,4 +347,12 @@ func (h *fakeHub) serveServiceAccountTokens(w http.ResponseWriter, method string
 	default:
 		h.fail(w, http.StatusNotFound, "Not found")
 	}
+}
+
+// networkSecurity returns the network security settings of the
+// organization of the tests.
+func (h *fakeHub) networkSecurity() client.NetworkSecurity {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.org(fakeOrgName).Security
 }
