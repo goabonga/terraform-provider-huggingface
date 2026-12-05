@@ -45,6 +45,10 @@ environment variable. See [docs/index.md](docs/index.md).
   repository: a name for one of its revisions.
 - [`huggingface_repo_file`](docs/resources/repo_file.md): a text file of a
   branch of a repository; every change of its content is a commit.
+-
+  [`huggingface_repo_trusted_publisher`](docs/resources/repo_trusted_publisher.md):
+  an OIDC issuer, such as GitHub Actions, whose tokens are exchanged for a
+  short-lived token of a repository.
 
 ## Data sources
 
