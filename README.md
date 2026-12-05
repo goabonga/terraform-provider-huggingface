@@ -39,6 +39,8 @@ environment variable. See [docs/index.md](docs/index.md).
   organization.
 - [`huggingface_collection_item`](docs/resources/collection_item.md):
   something a collection holds, with its note.
+- [`huggingface_repo_branch`](docs/resources/repo_branch.md): a branch of a
+  repository.
 
 ## Data sources
 
