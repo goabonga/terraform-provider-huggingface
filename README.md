@@ -90,7 +90,9 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 
 They work in the namespace of the token and delete what they create:
 
-- private repositories named `tf-e2e-*`.
+- private repositories named `tf-e2e-*`;
+- Spaces among them: the Hub lets an account create 20 Spaces a day, and the
+  tests that create one fail once that quota is spent.
 
 ## Code quality
 
