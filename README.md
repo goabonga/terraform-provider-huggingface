@@ -49,6 +49,8 @@ environment variable. See [docs/index.md](docs/index.md).
   [`huggingface_repo_trusted_publisher`](docs/resources/repo_trusted_publisher.md):
   an OIDC issuer, such as GitHub Actions, whose tokens are exchanged for a
   short-lived token of a repository.
+- [`huggingface_bucket`](docs/resources/bucket.md): a storage bucket of the
+  Hub, its visibility and its description.
 
 ## Data sources
 
