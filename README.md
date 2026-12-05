@@ -81,6 +81,10 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 | `HF_TOKEN` | Access token with the write role, of the account the tests work in. Required. |
 | `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
 
+They work in the namespace of the token and delete what they create:
+
+- private repositories named `tf-e2e-*`.
+
 ## Code quality
 
 ```bash
