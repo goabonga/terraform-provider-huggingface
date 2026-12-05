@@ -150,6 +150,7 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 		NewRepoDataSource,
 		NewRepoTagDataSource,
 		NewRepoTrustedPublisherDataSource,
+		NewScheduledJobDataSource,
 		NewSpaceHardwareDataSource,
 		NewSpaceVariableDataSource,
 		NewWebhookDataSource,
