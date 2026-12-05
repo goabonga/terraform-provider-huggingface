@@ -23,6 +23,10 @@ type fakeHub struct {
 	// keys holds the variables and the secrets of the Spaces, by
 	// namespace/name/setting, then by key.
 	keys map[string]map[string]fakeKey
+	// webhooks holds the webhooks of alice, by identifier.
+	webhooks map[string]*fakeWebhook
+	// lastWebhook numbers the webhooks.
+	lastWebhook int
 }
 
 // fakeKey is a variable or a secret of a Space of the fake Hub.
@@ -52,7 +56,7 @@ const (
 
 func newFakeHub(t *testing.T) *fakeHub {
 	t.Helper()
-	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}}
+	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serve))
 	t.Cleanup(h.Close)
 	return h
@@ -124,6 +128,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	text := func(key string) string {
 		s, _ := body[key].(string)
 		return s
+	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/settings/webhooks"); ok {
+		h.serveWebhooks(w, r.Method, strings.Trim(rest, "/"), body)
+		return
 	}
 	route := r.Method + " " + r.URL.Path
 	switch route {
