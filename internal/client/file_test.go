@@ -9,7 +9,10 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestBlobID(t *testing.T) {
@@ -150,5 +153,40 @@ func TestDeleteRepoFileMissing(t *testing.T) {
 	})
 	if _, err := c.DeleteRepoFile(context.Background(), space, "main", "docs/notes.md", "Delete"); !IsNotFound(err) {
 		t.Errorf("got %v, want a not found error", err)
+	}
+}
+
+func TestCommitsToARepositoryAreSentOneAfterTheOther(t *testing.T) {
+	// The commits the Space is receiving, and whether two overlapped.
+	var inFlight atomic.Int32
+	var overlapped atomic.Bool
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/spaces/") {
+			if inFlight.Add(1) > 1 {
+				overlapped.Store(true)
+			}
+			defer inFlight.Add(-1)
+		}
+		time.Sleep(10 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"commitOid": "ef856a2aa8a5523e3c27bf25a1456fa067234bd4"}`))
+	})
+	// Four commits to a Space, and one to another repository meanwhile.
+	other := RepoRef{Type: RepoTypeModel, Namespace: "alice", Name: "bert"}
+	var wait sync.WaitGroup
+	for _, path := range []string{"README.md", "app.py", "requirements.txt", "text.py"} {
+		wait.Go(func() {
+			if _, err := c.WriteRepoFile(context.Background(), space, "main", path, "content\n", "Add "+path); err != nil {
+				t.Errorf("%s: %v", path, err)
+			}
+		})
+	}
+	wait.Go(func() {
+		if _, err := c.DeleteRepoFile(context.Background(), other, "main", "notes.md", "Delete notes.md"); err != nil {
+			t.Error(err)
+		}
+	})
+	wait.Wait()
+	if overlapped.Load() {
+		t.Error("two commits were sent to the Space at the same time")
 	}
 }
