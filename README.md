@@ -53,6 +53,22 @@ environment variable. See [docs/index.md](docs/index.md).
   Hub, its visibility and its description.
 - [`huggingface_scheduled_job`](docs/resources/scheduled_job.md): a job the
   Hub runs on a CRON schedule, from a Docker image or a Space.
+- [`huggingface_resource_group`](docs/resources/resource_group.md): a
+  resource group of an organization (Team or Enterprise plan).
+-
+  [`huggingface_resource_group_member`](docs/resources/resource_group_member.md):
+  a member of a resource group and its role in the group.
+-
+  [`huggingface_organization_member`](docs/resources/organization_member.md):
+  the role of a member of an organization (paid plan).
+- [`huggingface_service_account`](docs/resources/service_account.md): a
+  service account of an organization, for pipelines and applications.
+-
+  [`huggingface_service_account_token`](docs/resources/service_account_token.md):
+  an access token of a service account; its secret is kept in the state.
+-
+  [`huggingface_organization_network_security`](docs/resources/organization_network_security.md):
+  the network security settings of an organization (Enterprise plan).
 
 ## Data sources
 
@@ -83,6 +99,19 @@ environment variable. See [docs/index.md](docs/index.md).
   the Hub that exists already.
 - [`huggingface_scheduled_job`](docs/data-sources/scheduled_job.md): a
   scheduled job of the Hub that exists already.
+- [`huggingface_resource_group`](docs/data-sources/resource_group.md): a
+  resource group of an organization that exists already.
+-
+  [`huggingface_resource_group_member`](docs/data-sources/resource_group_member.md):
+  a member of a resource group that is in it already.
+-
+  [`huggingface_organization_member`](docs/data-sources/organization_member.md):
+  a member of an organization and its role.
+- [`huggingface_service_account`](docs/data-sources/service_account.md): a
+  service account of an organization that exists already.
+-
+  [`huggingface_organization_network_security`](docs/data-sources/organization_network_security.md):
+  the network security settings of an organization.
 
 ## Development
 
@@ -137,6 +166,10 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 | --- | --- |
 | `HF_TOKEN` | Access token with the write role, of the account the tests work in. Required. |
 | `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
+| `HF_E2E_ORG` | Name of an organization the token administers, with a Team or Enterprise plan. The tests of the resources of an organization are skipped without it. |
+| `HF_E2E_ORG_MEMBER` | Name of a member of `HF_E2E_ORG` other than the owner of the token. The tests of the members of a resource group and of an organization are skipped without it. |
+| `HF_E2E_ORG_MEMBER_ROLE` | Role `HF_E2E_ORG_MEMBER` has in the organization: the test of `huggingface_organization_member` sets that same role, so that nothing changes. It is skipped without it. |
+| `HF_E2E_NETWORK_SECURITY` | `1` runs the tests of the network security settings of `HF_E2E_ORG`, which need an Enterprise plan. They write the settings of the whole organization and turn every one of them off in the end, whatever they were before. |
 
 They work in the namespace of the token and delete what they create:
 
@@ -147,7 +180,9 @@ They work in the namespace of the token and delete what they create:
 - webhooks that send to `https://example.com/tf-e2e`;
 - private collections named `tf-e2e-*`;
 - private buckets named `tf-e2e-*`;
-- a scheduled job on `cpu-basic` that never runs: it is suspended.
+- a scheduled job on `cpu-basic` that never runs: it is suspended;
+- resource groups named `tf-e2e-*` in `HF_E2E_ORG`;
+- service accounts named `tf-e2e-*` in `HF_E2E_ORG`, and their tokens.
 
 ## Code quality
 
