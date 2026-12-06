@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/goabonga/terraform-provider-huggingface/internal/client"
 )
@@ -124,4 +125,24 @@ func (h *fakeHub) serveFiles(w http.ResponseWriter, repo, action, branch string,
 	commit := h.commit()
 	h.refsOf(repo).Branches[branch] = commit
 	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "commitOid": commit, "hookOutput": ""})
+}
+
+// serveOneCommit serves a request, and refuses a commit sent to a
+// repository that is receiving one. The Hub queues such commits and
+// answers this to those that wait too long: the fake does not wait.
+func (h *fakeHub) serveOneCommit(w http.ResponseWriter, r *http.Request) {
+	repo, _, isCommit := strings.Cut(r.URL.Path, "/commit/")
+	if !isCommit {
+		h.serve(w, r)
+		return
+	}
+	if _, busy := h.committing.LoadOrStore(repo, true); busy {
+		w.Header().Set("Content-Type", "application/json")
+		h.fail(w, http.StatusTooManyRequests, "maximum time in concurrency queue reached")
+		return
+	}
+	defer h.committing.Delete(repo)
+	// Long enough for another commit to arrive meanwhile.
+	time.Sleep(20 * time.Millisecond)
+	h.serve(w, r)
 }
