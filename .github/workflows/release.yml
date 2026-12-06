@@ -12,8 +12,9 @@
 # token, never with github-actions[bot].
 #
 # The gate job holds the release back while the commits of main are not
-# signed or while main moved since ci started (see resign-main.yml, which
-# re-signs the commits and starts a new chain).
+# signed, while main moved since ci started (see resign-main.yml, which
+# re-signs the commits and starts a new chain) or when ci skipped its
+# checks: a ci run that skips them because main moved still succeeds.
 
 name: release
 
@@ -39,6 +40,9 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'workflow_run'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read # the jobs of the ci run
     outputs:
       signed: ${{ steps.check.outputs.signed }}
     steps:
@@ -52,11 +56,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CI_RUN: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
           last=$(git describe --tags --abbrev=0 --match 'v*' "$HEAD_SHA" 2>/dev/null || true)
           signed=true
           : > gate.txt
+          # Every job of ci but its gate must have run and succeeded.
+          checks=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN}/jobs" \
+            --jq '.jobs[] | select(.name != "gate") | .conclusion' | sort | uniq -c | xargs)
+          if [ "$checks" = "" ] || [ "${checks#* }" != "success" ]; then
+            signed=false
+            echo "ci run ${CI_RUN} did not run its checks (${checks:-no job}): the release waits for the ci that does" >> gate.txt
+          fi
           tip=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)
           if [ "$tip" != "$HEAD_SHA" ]; then
             signed=false
@@ -75,7 +87,7 @@ jobs:
           SIGNED: ${{ steps.check.outputs.signed }}
         run: |
           NOTE="Every commit since the last release is signed."
-          if [ "$SIGNED" = "false" ]; then NOTE="Unsigned commits or main moved: the release waits for the next pipeline."; fi
+          if [ "$SIGNED" = "false" ]; then NOTE="Unsigned commits, main moved or ci skipped its checks: the release waits for the next pipeline."; fi
           scripts/summary.sh "release gate" "$JOB_STATUS" --note "$NOTE" --file gate.txt
 
   release:
