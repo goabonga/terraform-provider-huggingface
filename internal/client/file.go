@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 )
 
 // MaxFileSize is the size of the largest file the client reads or writes:
@@ -89,9 +90,25 @@ type commitLine struct {
 	Value any    `json:"value"`
 }
 
+// commitLocks holds one lock per repository. The Hub queues the commits
+// sent to a repository at the same time and refuses those that wait too
+// long ("maximum time in concurrency queue reached"): the client sends
+// them one after the other.
+var commitLocks sync.Map
+
+// lockCommits waits for the other commits to the repository to be done and
+// returns what lets the next one go.
+func (c *Client) lockCommits(ref RepoRef) func() {
+	lock, _ := commitLocks.LoadOrStore(c.endpoint+ref.apiPath(), &sync.Mutex{})
+	mutex := lock.(*sync.Mutex)
+	mutex.Lock()
+	return mutex.Unlock
+}
+
 // commit sends one operation as a commit of a branch and returns the
 // identifier of the commit.
 func (c *Client) commit(ctx context.Context, ref RepoRef, branch, summary string, operation commitLine) (string, error) {
+	defer c.lockCommits(ref)()
 	var lines bytes.Buffer
 	encoder := json.NewEncoder(&lines)
 	for _, line := range []commitLine{{Key: "header", Value: map[string]string{"summary": summary}}, operation} {
