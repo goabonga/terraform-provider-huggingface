@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "git_head": "660c142ea2ce99151a380348b6072aecac083e6d",
-  "git_head_short": "660c142",
-  "timestamp": "2026-12-06T13:11:23Z",
+  "git_head": "a30935fdcac9d5afd99e7060b4bed53e2e0e318c",
+  "git_head_short": "a30935f",
+  "timestamp": "2026-12-06T16:10:57Z",
   "components": {
     "terraform-provider-huggingface": {
-      "version": "0.1.0",
-      "tag": "v0.1.0",
+      "version": "0.1.1",
+      "tag": "v0.1.1",
       "tag_sha": null
     }
   }

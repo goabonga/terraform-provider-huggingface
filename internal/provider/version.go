@@ -5,4 +5,4 @@ package provider
 
 // Version is the version of the provider. The release workflow is its only
 // writer.
-const Version = "0.1.0"
+const Version = "0.1.1"

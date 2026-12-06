@@ -3,6 +3,12 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.1.1] - 2026-12-06
+
+### Fixed
+
+- **client**: send the commits of a repository one after the other (`0d1d123`)
+
 ## [0.1.0] - 2026-12-06
 
 ### Added
