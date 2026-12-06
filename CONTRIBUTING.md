@@ -93,7 +93,11 @@ registries are given to check the releases of `goabonga/huggingface`. The branch
 ruleset of `.github/rulesets/main.json` (signed commits, pull requests,
 required checks) is applied with `scripts/apply-rulesets.sh`; the labels
 used by the pipelines (`resign`, `dependencies`, `github-actions`, `go`)
-are created with `scripts/apply-labels.sh`.
+are created with `scripts/apply-labels.sh`. GitHub blocks the
+`pull_request_target` event in public repositories: the policy of
+`.github/policies/dependabot-rewrite.json`, which allows it for the
+`dependabot-rewrite` workflow alone, is applied with
+`scripts/apply-policies.sh`.
 
 ## Reporting bugs and asking for features
 
