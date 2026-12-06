@@ -6,6 +6,7 @@ package provider
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -259,6 +260,42 @@ resource "huggingface_repo_file" "test" {
 			ImportState:   true,
 			ImportStateId: "model/alice/bert/main:model.bin",
 			ExpectError:   regexp.MustCompile(`Unable to read model.bin on the branch main of the model alice/bert`),
+		}},
+	})
+}
+
+// The CLI creates the files of a repository at the same time: their
+// commits must reach the Hub one after the other.
+func TestAccRepoFileResource_severalFiles(t *testing.T) {
+	h := newFakeHub(t)
+	files := []string{"README.md", "app.py", "requirements.txt", "text.py"}
+	committed := func(want bool) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			for _, path := range files {
+				if _, ok := h.file(path); ok != want {
+					return fmt.Errorf("%s: committed is %t, want %t", path, ok, want)
+				}
+			}
+			return nil
+		}
+	}
+	// One resource per file: the testing framework has no for_each.
+	var config strings.Builder
+	for i, path := range files {
+		fmt.Fprintf(&config, `
+resource "huggingface_repo_file" "file%d" {
+  repo_id = huggingface_repo.model.repo_id
+  path    = %q
+  content = "content of %s"
+}
+`, i, path, path)
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             committed(false),
+		Steps: []resource.TestStep{{
+			Config: h.providerConfig() + testAccRefModel + config.String(),
+			Check:  committed(true),
 		}},
 	})
 }

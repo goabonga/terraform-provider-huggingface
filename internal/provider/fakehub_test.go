@@ -21,8 +21,11 @@ import (
 // hf_alice and who may write to the acme organization.
 type fakeHub struct {
 	*httptest.Server
-	mu    sync.Mutex
-	repos map[string]*fakeRepo
+	mu sync.Mutex
+	// committing holds the repositories that are receiving a commit, by
+	// the path of their API.
+	committing sync.Map
+	repos      map[string]*fakeRepo
 	// keys holds the variables and the secrets of the Spaces, by
 	// namespace/name/setting, then by key.
 	keys map[string]map[string]fakeKey
@@ -80,7 +83,7 @@ func newFakeHub(t *testing.T) *fakeHub {
 		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{},
 		files: map[string]map[string]string{}, publishers: map[string][]client.TrustedPublisher{},
 		buckets: map[string]client.Bucket{}}
-	h.Server = httptest.NewServer(http.HandlerFunc(h.serve))
+	h.Server = httptest.NewServer(http.HandlerFunc(h.serveOneCommit))
 	t.Cleanup(h.Close)
 	return h
 }
