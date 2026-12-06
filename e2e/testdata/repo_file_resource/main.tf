@@ -34,11 +34,21 @@ resource "huggingface_repo_file" "notes" {
   commit_message = var.commit_message
 }
 
-# The commit of the default branch after the file.
+# Other files of the same repository: the CLI creates them at the same
+# time, and the Hub only takes the commits of a repository one at a time.
+resource "huggingface_repo_file" "pages" {
+  for_each = toset(["one", "two", "three", "four"])
+
+  repo_id = huggingface_repo.model.repo_id
+  path    = "docs/${each.key}.md"
+  content = "# Page ${each.key}\n"
+}
+
+# The commit of the default branch after the files.
 data "huggingface_repo_branch" "main" {
   repo_id    = huggingface_repo.model.repo_id
   name       = "main"
-  depends_on = [huggingface_repo_file.notes]
+  depends_on = [huggingface_repo_file.notes, huggingface_repo_file.pages]
 }
 
 output "id" {
