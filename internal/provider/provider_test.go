@@ -77,8 +77,9 @@ func configure(t *testing.T, token, endpoint any) provider.ConfigureResponse {
 	var schema provider.SchemaResponse
 	p.Schema(ctx, provider.SchemaRequest{}, &schema)
 	raw := tftypes.NewValue(schema.Schema.Type().TerraformType(ctx), map[string]tftypes.Value{
-		"token":    tftypes.NewValue(tftypes.String, token),
-		"endpoint": tftypes.NewValue(tftypes.String, endpoint),
+		"token":                        tftypes.NewValue(tftypes.String, token),
+		"endpoint":                     tftypes.NewValue(tftypes.String, endpoint),
+		"inference_endpoints_endpoint": tftypes.NewValue(tftypes.String, nil),
 	})
 	var resp provider.ConfigureResponse
 	p.Configure(ctx, provider.ConfigureRequest{Config: tfsdk.Config{Schema: schema.Schema, Raw: raw}}, &resp)

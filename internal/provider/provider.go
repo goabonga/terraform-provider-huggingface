@@ -36,10 +36,15 @@ const (
 	envEndpoint = "HF_ENDPOINT"
 )
 
+// envInferenceEndpointsEndpoint is read like the others; it is a variable
+// of this provider only.
+const envInferenceEndpointsEndpoint = "HF_INFERENCE_ENDPOINTS_ENDPOINT"
+
 // model is the configuration of the provider.
 type model struct {
-	Token    types.String `tfsdk:"token"`
-	Endpoint types.String `tfsdk:"endpoint"`
+	Token                      types.String `tfsdk:"token"`
+	Endpoint                   types.String `tfsdk:"endpoint"`
+	InferenceEndpointsEndpoint types.String `tfsdk:"inference_endpoints_endpoint"`
 }
 
 // New returns the factory of the provider reporting the given version.
@@ -71,6 +76,12 @@ func (p *Provider) Schema(_ context.Context, _ provider.SchemaRequest, resp *pro
 					"` environment variable, then to `" + client.DefaultEndpoint + "`.",
 				Optional: true,
 			},
+			"inference_endpoints_endpoint": schema.StringAttribute{
+				Description: "Address of the Inference Endpoints API, which is not part of the Hub. " +
+					"Defaults to the `" + envInferenceEndpointsEndpoint + "` environment variable, then to `" +
+					client.DefaultInferenceEndpointsEndpoint + "`.",
+				Optional: true,
+			},
 		},
 	}
 }
@@ -94,6 +105,11 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 			"The endpoint of the provider depends on a value that is only known after apply. "+
 				"Set it to a known value or use the "+envEndpoint+" environment variable.")
 	}
+	if config.InferenceEndpointsEndpoint.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(path.Root("inference_endpoints_endpoint"), "Unknown inference endpoints endpoint",
+			"The inference endpoints endpoint of the provider depends on a value that is only known after apply. "+
+				"Set it to a known value or use the "+envInferenceEndpointsEndpoint+" environment variable.")
+	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -115,6 +131,18 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 		resp.Diagnostics.AddAttributeError(path.Root("endpoint"), "Invalid endpoint",
 			err.Error()+". Set the endpoint to the address of a Hub, such as "+client.DefaultEndpoint+".")
 		return
+	}
+	inferenceEndpoints := os.Getenv(envInferenceEndpointsEndpoint)
+	if !config.InferenceEndpointsEndpoint.IsNull() {
+		inferenceEndpoints = config.InferenceEndpointsEndpoint.ValueString()
+	}
+	if inferenceEndpoints != "" {
+		if err := hub.SetInferenceEndpointsEndpoint(inferenceEndpoints); err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("inference_endpoints_endpoint"), "Invalid inference endpoints endpoint",
+				err.Error()+". Set it to the address of an Inference Endpoints API, such as "+
+					client.DefaultInferenceEndpointsEndpoint+".")
+			return
+		}
 	}
 	resp.DataSourceData = hub
 	resp.ResourceData = hub
