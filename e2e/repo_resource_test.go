@@ -10,7 +10,9 @@ import (
 
 func TestE2ERepoResource(t *testing.T) {
 	name := uniqueName(t)
-	opts := setup(t, "repo_resource", map[string]any{"name": name, "private": true, "gated": "auto"})
+	opts := setup(t, "repo_resource", map[string]any{
+		"name": name, "private": true, "gated": "auto", "discussions_disabled": true,
+	})
 	apply(t, opts)
 	repoID := output(t, opts, "repo_id")
 	namespace, _, _ := strings.Cut(repoID, "/")
@@ -20,16 +22,20 @@ func TestE2ERepoResource(t *testing.T) {
 		"url":     "https://huggingface.co/" + namespace + "/" + name,
 		"private": "true",
 		"gated":   "auto",
+
+		"discussions_disabled": "true",
 	})
 
-	// Renamed, made public and gated another way in place: the repository
-	// is not created again.
+	// Renamed, made public, gated another way and open to discussions in
+	// place: the repository is not created again.
 	opts.Vars = map[string]any{"name": name + "-renamed", "private": false, "gated": "manual"}
 	applyInPlace(t, opts)
 	expectOutputs(t, opts, map[string]string{
 		"repo_id": namespace + "/" + name + "-renamed",
 		"private": "false",
 		"gated":   "manual",
+
+		"discussions_disabled": "false",
 	})
 
 	// The gating stays when the configuration stops managing it: gated is
