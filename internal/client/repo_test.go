@@ -68,6 +68,7 @@ func TestRepoRef(t *testing.T) {
 		{RepoRef{RepoTypeModel, "alice", "bert"}, "/api/models/alice/bert", "/alice/bert"},
 		{RepoRef{RepoTypeDataset, "acme", "reviews"}, "/api/datasets/acme/reviews", "/datasets/acme/reviews"},
 		{space, "/api/spaces/alice/demo", "/spaces/alice/demo"},
+		{RepoRef{RepoTypeKernel, "acme", "attention"}, "/api/kernels/acme/attention", "/kernels/acme/attention"},
 	}
 	for _, tc := range cases {
 		if got := tc.ref.apiPath(); got != tc.api {
