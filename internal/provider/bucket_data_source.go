@@ -64,6 +64,23 @@ func (d *bucketDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 				Description: "Description of the bucket, when it has one.",
 				Computed:    true,
 			},
+			"cdn_regions": schema.SetNestedAttribute{
+				Description: "Regions of the cloud providers where the CDN of the Hub is warmed up with " +
+					"the content of the bucket, when it has some.",
+				Computed: true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"provider": schema.StringAttribute{
+							Description: "Cloud provider: `gcp` or `aws`.",
+							Computed:    true,
+						},
+						"region": schema.StringAttribute{
+							Description: "Region of the cloud provider: `us` or `eu`.",
+							Computed:    true,
+						},
+					},
+				},
+			},
 			"url": schema.StringAttribute{
 				Description: "Address of the page of the bucket.",
 				Computed:    true,
