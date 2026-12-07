@@ -59,10 +59,13 @@ func (h *fakeHub) serveContainers(w http.ResponseWriter, r *http.Request, raw []
 	}
 	id := parts[0] + "/" + parts[1]
 	container, exists := h.containers[id]
-	// The description is absent of a request that leaves it alone.
+	// The description and the regions are absent of a request that leaves
+	// them alone. The regions are named cdn at the creation.
 	var body struct {
-		Private     bool    `json:"private"`
-		Description *string `json:"description"`
+		Private     bool                `json:"private"`
+		Description *string             `json:"description"`
+		CDN         []client.CDNRegion  `json:"cdn"`
+		CDNRegions  *[]client.CDNRegion `json:"cdnRegions"`
 	}
 	_ = json.Unmarshal(raw, &body)
 	switch {
@@ -75,12 +78,17 @@ func (h *fakeHub) serveContainers(w http.ResponseWriter, r *http.Request, raw []
 		if body.Description != nil {
 			container.Description = *body.Description
 		}
+		if len(body.CDN) > 0 {
+			container.CDNRegions = body.CDN
+		}
 		h.containers[id] = container
 		_ = json.NewEncoder(w).Encode(map[string]string{"name": id, "id": h.objectID()})
 	case !exists:
 		h.fail(w, http.StatusNotFound, "Repository not found")
 	case len(parts) == 2 && r.Method == http.MethodGet:
 		described := map[string]any{"id": id, "author": parts[0], "private": container.Private, "repoType": "container"}
+		// The Hub always gives the list, empty without a region.
+		described["cdnRegions"] = append([]client.CDNRegion{}, container.CDNRegions...)
 		if container.Description != "" {
 			described["description"] = container.Description
 		}
@@ -92,6 +100,12 @@ func (h *fakeHub) serveContainers(w http.ResponseWriter, r *http.Request, raw []
 		container.Private = body.Private
 		if body.Description != nil {
 			container.Description = *body.Description
+		}
+		if body.CDNRegions != nil {
+			container.CDNRegions = nil
+			if len(*body.CDNRegions) > 0 {
+				container.CDNRegions = *body.CDNRegions
+			}
 		}
 		h.containers[id] = container
 		_ = json.NewEncoder(w).Encode(map[string]bool{"private": container.Private})
