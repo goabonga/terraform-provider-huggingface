@@ -17,6 +17,7 @@ resource "huggingface_repo" "dataset" {
   type    = "dataset"
   name    = var.name
   private = true
+  gated   = "manual"
 }
 
 data "huggingface_repo" "dataset" {
@@ -41,6 +42,10 @@ output "same_url" {
 
 output "private" {
   value = data.huggingface_repo.dataset.private
+}
+
+output "gated" {
+  value = data.huggingface_repo.dataset.gated
 }
 
 output "gpt2_id" {
