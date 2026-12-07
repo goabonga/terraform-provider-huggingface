@@ -71,6 +71,8 @@ type fakeRepo struct {
 	SDK     string
 	// Gated is how the access is gated: auto, manual, or empty.
 	Gated string
+	// Domain is the custom domain of a Space, or empty.
+	Domain string
 	// Hardware is the flavor a Space asked for; empty is the free one.
 	Hardware string
 	// SleepTime is the sleep time of a Space on paid hardware; zero is
@@ -284,6 +286,11 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 				"hardware":  map[string]string{"current": hardware, "requested": hardware},
 				"gcTimeout": sleep,
 			}
+			domains := []map[string]string{{"domain": strings.ReplaceAll(repo.ID, "/", "-") + ".hf.space", "stage": "READY"}}
+			if repo.Domain != "" {
+				domains = append(domains, map[string]string{"domain": repo.Domain, "stage": "PENDING"})
+			}
+			answer["runtime"].(map[string]any)["domains"] = domains
 			if volumes := h.volumes[repo.ID]; len(volumes) > 0 {
 				answer["runtime"].(map[string]any)["volumes"] = volumes
 			}
@@ -329,6 +336,13 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 				repo.SleepTime = int64(seconds)
 			}
 		}
+		_, _ = w.Write([]byte("{}"))
+	case "POST custom-domain", "DELETE custom-domain":
+		if repo.Type != "space" {
+			h.fail(w, http.StatusNotFound, "Not found")
+			return
+		}
+		repo.Domain = text("domain")
 		_, _ = w.Write([]byte("{}"))
 	case "PUT volumes", "DELETE volumes":
 		h.serveVolumes(w, r.Method, repo, raw)
