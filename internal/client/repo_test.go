@@ -115,6 +115,26 @@ func TestGetRepo(t *testing.T) {
 	expectCall(t, calls, http.MethodGet, "/api/spaces/alice/demo", nil)
 }
 
+// The Hub only gives the visibility of a Space.
+func TestGetRepoVisibility(t *testing.T) {
+	for answer, want := range map[string]string{
+		`{"id": "alice/demo", "private": false}`:                           RepoVisibilityPublic,
+		`{"id": "alice/demo", "private": true, "visibility": null}`:        RepoVisibilityPrivate,
+		`{"id": "alice/demo", "private": false, "visibility": "public"}`:   RepoVisibilityPublic,
+		`{"id": "alice/demo", "private": true, "visibility": "private"}`:   RepoVisibilityPrivate,
+		`{"id": "alice/demo", "private": true, "visibility": "protected"}`: RepoVisibilityProtected,
+	} {
+		c, _ := record(t, http.StatusOK, answer)
+		repo, err := c.GetRepo(context.Background(), space)
+		if err != nil {
+			t.Fatalf("%s: %v", answer, err)
+		}
+		if repo.Visibility != want {
+			t.Errorf("%s: got %q, want %q", answer, repo.Visibility, want)
+		}
+	}
+}
+
 func TestGetRepoNotFound(t *testing.T) {
 	c, _ := record(t, http.StatusNotFound, `{"error": "Repository not found"}`)
 	_, err := c.GetRepo(context.Background(), space)
