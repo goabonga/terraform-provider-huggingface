@@ -51,6 +51,9 @@ environment variable. See [docs/index.md](docs/index.md).
   short-lived token of a repository.
 - [`huggingface_bucket`](docs/resources/bucket.md): a storage bucket of the
   Hub, its visibility and its description.
+- [`huggingface_container`](docs/resources/container.md): a container
+  repository of the Hub, its visibility and its description; renamed and
+  transferred in place.
 - [`huggingface_scheduled_job`](docs/resources/scheduled_job.md): a job the
   Hub runs on a CRON schedule, from a Docker image or a Space.
 
