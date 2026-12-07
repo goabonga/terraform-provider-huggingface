@@ -179,6 +179,42 @@ func TestSetRepoGatedOff(t *testing.T) {
 	expectCall(t, calls, http.MethodPut, "/api/spaces/alice/demo/settings", map[string]any{"gated": false})
 }
 
+func TestGetRepoDiscussionsDisabled(t *testing.T) {
+	c, calls := record(t, http.StatusOK, `{"discussions": [], "count": 0, "start": 0}`)
+	disabled, err := c.GetRepoDiscussionsDisabled(context.Background(), space)
+	if err != nil || disabled {
+		t.Errorf("enabled: got %t (%v)", disabled, err)
+	}
+	expectCall(t, calls, http.MethodGet, "/api/spaces/alice/demo/discussions", nil)
+
+	c, _ = record(t, http.StatusForbidden, `{"error": "Discussions are disabled for this repo"}`)
+	disabled, err = c.GetRepoDiscussionsDisabled(context.Background(), space)
+	if err != nil || !disabled {
+		t.Errorf("disabled: got %t (%v)", disabled, err)
+	}
+}
+
+// Another refusal is an error, not disabled discussions.
+func TestGetRepoDiscussionsDisabledFails(t *testing.T) {
+	for status, answer := range map[int]string{
+		http.StatusForbidden: `{"error": "Forbidden"}`,
+		http.StatusNotFound:  `{"error": "Repository not found"}`,
+	} {
+		c, _ := record(t, status, answer)
+		if disabled, err := c.GetRepoDiscussionsDisabled(context.Background(), space); err == nil || disabled {
+			t.Errorf("%d: got %t (%v), want an error", status, disabled, err)
+		}
+	}
+}
+
+func TestSetRepoDiscussionsDisabled(t *testing.T) {
+	c, calls := record(t, http.StatusOK, `{"discussionsDisabled": true}`)
+	if err := c.SetRepoDiscussionsDisabled(context.Background(), space, true); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPut, "/api/spaces/alice/demo/settings", map[string]any{"discussionsDisabled": true})
+}
+
 func TestMoveRepo(t *testing.T) {
 	c, calls := record(t, http.StatusOK, "")
 	to := RepoRef{Type: RepoTypeSpace, Namespace: "acme", Name: "app"}
