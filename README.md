@@ -51,6 +51,9 @@ environment variable. See [docs/index.md](docs/index.md).
   short-lived token of a repository.
 - [`huggingface_bucket`](docs/resources/bucket.md): a storage bucket of the
   Hub, its visibility and its description.
+- [`huggingface_container`](docs/resources/container.md): a container
+  repository of the Hub, its visibility and its description; renamed and
+  transferred in place.
 - [`huggingface_scheduled_job`](docs/resources/scheduled_job.md): a job the
   Hub runs on a CRON schedule, from a Docker image or a Space.
 
@@ -81,6 +84,8 @@ environment variable. See [docs/index.md](docs/index.md).
   a trusted publisher of a repository that exists already.
 - [`huggingface_bucket`](docs/data-sources/bucket.md): a storage bucket of
   the Hub that exists already.
+- [`huggingface_container`](docs/data-sources/container.md): a container
+  repository that exists already.
 - [`huggingface_scheduled_job`](docs/data-sources/scheduled_job.md): a
   scheduled job of the Hub that exists already.
 
@@ -147,6 +152,8 @@ They work in the namespace of the token and delete what they create:
 - webhooks that send to `https://example.com/tf-e2e`;
 - private collections named `tf-e2e-*`;
 - private buckets named `tf-e2e-*`;
+- private containers named `tf-e2e-*`: the account of the token needs
+  container publishing, which its owner enables on the Hub;
 - a scheduled job on `cpu-basic` that never runs: it is suspended.
 
 ## Code quality

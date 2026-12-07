@@ -125,6 +125,7 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewBucketResource,
 		NewCollectionItemResource,
+		NewContainerResource,
 		NewCollectionResource,
 		NewRepoBranchResource,
 		NewRepoFileResource,
@@ -145,6 +146,7 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 		NewBucketDataSource,
 		NewCollectionDataSource,
 		NewCollectionItemDataSource,
+		NewContainerDataSource,
 		NewRepoBranchDataSource,
 		NewRepoFileDataSource,
 		NewRepoDataSource,
