@@ -11,6 +11,12 @@ resource "huggingface_repo" "dataset" {
   name      = "my-dataset"
 }
 
+# A gated model: its users ask for the access, which an owner accepts.
+resource "huggingface_repo" "gated" {
+  name  = "my-gated-model"
+  gated = "manual"
+}
+
 # A Space needs an SDK.
 resource "huggingface_repo" "space" {
   type = "space"

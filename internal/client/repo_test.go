@@ -141,6 +141,44 @@ func TestSetRepoPrivate(t *testing.T) {
 	expectCall(t, calls, http.MethodPut, "/api/spaces/alice/demo/settings", map[string]any{"private": false})
 }
 
+func TestGetRepoGated(t *testing.T) {
+	for answer, want := range map[string]Gated{
+		`{"id": "alice/demo", "gated": false}`:    "",
+		`{"id": "alice/demo"}`:                    "",
+		`{"id": "alice/demo", "gated": "auto"}`:   RepoGatedAuto,
+		`{"id": "alice/demo", "gated": "manual"}`: RepoGatedManual,
+	} {
+		c, _ := record(t, http.StatusOK, answer)
+		repo, err := c.GetRepo(context.Background(), space)
+		if err != nil {
+			t.Fatalf("%s: %v", answer, err)
+		}
+		if repo.Gated != want {
+			t.Errorf("%s: got %q, want %q", answer, repo.Gated, want)
+		}
+	}
+	c, _ := record(t, http.StatusOK, `{"id": "alice/demo", "gated": true}`)
+	if _, err := c.GetRepo(context.Background(), space); err == nil {
+		t.Error("gated true: no error")
+	}
+}
+
+func TestSetRepoGated(t *testing.T) {
+	c, calls := record(t, http.StatusOK, `{"gated": "manual"}`)
+	if err := c.SetRepoGated(context.Background(), space, RepoGatedManual); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPut, "/api/spaces/alice/demo/settings", map[string]any{"gated": "manual"})
+}
+
+func TestSetRepoGatedOff(t *testing.T) {
+	c, calls := record(t, http.StatusOK, `{"gated": false}`)
+	if err := c.SetRepoGated(context.Background(), space, ""); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPut, "/api/spaces/alice/demo/settings", map[string]any{"gated": false})
+}
+
 func TestMoveRepo(t *testing.T) {
 	c, calls := record(t, http.StatusOK, "")
 	to := RepoRef{Type: RepoTypeSpace, Namespace: "acme", Name: "app"}

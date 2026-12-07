@@ -12,6 +12,7 @@ func TestE2ERepoDataSource(t *testing.T) {
 		"same_id":      "true",
 		"same_url":     "true",
 		"private":      "true",
+		"gated":        "manual",
 		"gpt2_id":      "model/openai-community/gpt2",
 		"gpt2_private": "false",
 	})

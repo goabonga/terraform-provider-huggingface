@@ -17,9 +17,15 @@ variable "private" {
   type = bool
 }
 
+variable "gated" {
+  type    = string
+  default = null
+}
+
 resource "huggingface_repo" "model" {
   name    = var.name
   private = var.private
+  gated   = var.gated
 }
 
 output "id" {
@@ -36,4 +42,8 @@ output "url" {
 
 output "private" {
   value = huggingface_repo.model.private
+}
+
+output "gated" {
+  value = huggingface_repo.model.gated
 }

@@ -25,13 +25,18 @@ environment variable. See [docs/index.md](docs/index.md).
 ## Resources
 
 - [`huggingface_repo`](docs/resources/repo.md): a model, a dataset or a
-  Space, with its visibility; renamed and transferred in place.
+  Space, with its visibility and the gating of its access; renamed and
+  transferred in place.
 - [`huggingface_space_variable`](docs/resources/space_variable.md): a
   public environment variable of a Space.
 - [`huggingface_space_secret`](docs/resources/space_secret.md): a secret
   environment variable of a Space; its value is kept in the state.
 - [`huggingface_space_hardware`](docs/resources/space_hardware.md): the
   hardware a Space runs on and its sleep time.
+- [`huggingface_space_custom_domain`](docs/resources/space_custom_domain.md):
+  the domain of its owner a Space is served on.
+- [`huggingface_space_volumes`](docs/resources/space_volumes.md): the
+  buckets and the repositories a Space mounts in its container.
 - [`huggingface_webhook`](docs/resources/webhook.md): an address the Hub
   calls when something changes in what it watches.
 - [`huggingface_collection`](docs/resources/collection.md): a collection of
@@ -64,6 +69,10 @@ environment variable. See [docs/index.md](docs/index.md).
   variable of a Space that exists already.
 - [`huggingface_space_hardware`](docs/data-sources/space_hardware.md): the
   hardware and the sleep time of a Space that exists already.
+- [`huggingface_space_custom_domain`](docs/data-sources/space_custom_domain.md):
+  the custom domain of a Space that exists already.
+- [`huggingface_space_volumes`](docs/data-sources/space_volumes.md): the
+  buckets and the repositories a Space that exists already mounts.
 - [`huggingface_webhook`](docs/data-sources/webhook.md): a webhook that
   exists already.
 - [`huggingface_collection`](docs/data-sources/collection.md): a collection
@@ -144,6 +153,8 @@ They work in the namespace of the token and delete what they create:
 - Spaces among them: the Hub lets an account create 20 Spaces a day, and the
   tests that create one fail once that quota is spent;
 - no paid hardware: a Space stays on `cpu-basic`;
+- custom domains of Spaces under `example.com` and `example.org`, which
+  never become ready;
 - webhooks that send to `https://example.com/tf-e2e`;
 - private collections named `tf-e2e-*`;
 - private buckets named `tf-e2e-*`;
