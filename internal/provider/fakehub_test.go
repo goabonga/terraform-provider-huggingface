@@ -64,6 +64,8 @@ type fakeRepo struct {
 	ID      string
 	Private bool
 	SDK     string
+	// Gated is how the access is gated: auto, manual, or empty.
+	Gated string
 	// Hardware is the flavor a Space asked for; empty is the free one.
 	Hardware string
 	// SleepTime is the sleep time of a Space on paid hardware; zero is
@@ -249,7 +251,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	action := strings.Join(parts[3:], "/")
 	switch r.Method + " " + action {
 	case "GET ":
-		answer := map[string]any{"id": repo.ID, "private": repo.Private}
+		answer := map[string]any{"id": repo.ID, "private": repo.Private, "gated": false}
+		if repo.Gated != "" {
+			answer["gated"] = repo.Gated
+		}
 		if repo.Type == "space" {
 			answer["sdk"] = repo.SDK
 			hardware, sleep := "cpu-basic", any(nil)
@@ -271,6 +276,17 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	case "PUT settings":
 		if private, ok := body["private"].(bool); ok {
 			repo.Private = private
+		}
+		switch gated := body["gated"].(type) {
+		case nil:
+		case bool:
+			if gated {
+				h.fail(w, http.StatusBadRequest, "\"gated\" must be false, auto or manual")
+				return
+			}
+			repo.Gated = ""
+		case string:
+			repo.Gated = gated
 		}
 		_ = json.NewEncoder(w).Encode(map[string]bool{"private": repo.Private})
 	case "POST hardware", "POST sleeptime":
