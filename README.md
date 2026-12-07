@@ -24,8 +24,8 @@ environment variable. See [docs/index.md](docs/index.md).
 
 ## Resources
 
-- [`huggingface_repo`](docs/resources/repo.md): a model, a dataset or a
-  Space, with its visibility; renamed and transferred in place.
+- [`huggingface_repo`](docs/resources/repo.md): a model, a dataset, a
+  Space or a kernel, with its visibility; renamed and transferred in place.
 - [`huggingface_space_variable`](docs/resources/space_variable.md): a
   public environment variable of a Space.
 - [`huggingface_space_secret`](docs/resources/space_secret.md): a secret
@@ -58,8 +58,8 @@ environment variable. See [docs/index.md](docs/index.md).
 
 - [`huggingface_whoami`](docs/data-sources/whoami.md): the owner of the
   access token, its organizations and the role of the token.
-- [`huggingface_repo`](docs/data-sources/repo.md): a model, a dataset or a
-  Space that exists already.
+- [`huggingface_repo`](docs/data-sources/repo.md): a model, a dataset, a
+  Space or a kernel that exists already.
 - [`huggingface_space_variable`](docs/data-sources/space_variable.md): a
   variable of a Space that exists already.
 - [`huggingface_space_hardware`](docs/data-sources/space_hardware.md): the
@@ -137,10 +137,13 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 | --- | --- |
 | `HF_TOKEN` | Access token with the write role, of the account the tests work in. Required. |
 | `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
+| `HF_E2E_KERNEL` | Set to `1` to create a kernel: the Hub only lets the accounts it gave access to. The test is skipped without it. |
 
 They work in the namespace of the token and delete what they create:
 
 - private repositories named `tf-e2e-*`;
+- a private kernel among them, with `HF_E2E_KERNEL`; without it, a public
+  kernel is only read;
 - Spaces among them: the Hub lets an account create 20 Spaces a day, and the
   tests that create one fail once that quota is spent;
 - no paid hardware: a Space stays on `cpu-basic`;

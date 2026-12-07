@@ -3,12 +3,12 @@
 page_title: "huggingface_repo Data Source - huggingface"
 subcategory: ""
 description: |-
-  A repository of the Hub that exists already: a model, a dataset or a Space.
+  A repository of the Hub that exists already: a model, a dataset, a Space or a kernel.
 ---
 
 # huggingface_repo (Data Source)
 
-A repository of the Hub that exists already: a model, a dataset or a Space.
+A repository of the Hub that exists already: a model, a dataset, a Space or a kernel.
 
 ## Example Usage
 
@@ -17,6 +17,13 @@ A repository of the Hub that exists already: a model, a dataset or a Space.
 data "huggingface_repo" "gpt2" {
   namespace = "openai-community"
   name      = "gpt2"
+}
+
+# A kernel of the community.
+data "huggingface_repo" "kernel" {
+  type      = "kernel"
+  namespace = "kernels-community"
+  name      = "flash-attn3"
 }
 
 # A Space, to give it a variable without managing the Space itself.
@@ -41,7 +48,7 @@ output "space_url" {
 
 ### Optional
 
-- `type` (String) Kind of repository: `model`, `dataset` or `space`. Defaults to `model`.
+- `type` (String) Kind of repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`.
 
 ### Read-Only
 

@@ -126,7 +126,7 @@ func (r *repoFileResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				},
 			},
 			"repo_type": schema.StringAttribute{
-				Description: "Kind of the repository: `model`, `dataset` or `space`. Defaults to `model`. " +
+				Description: "Kind of the repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`. " +
 					"Changing it replaces the file.",
 				Optional: true,
 				Computed: true,

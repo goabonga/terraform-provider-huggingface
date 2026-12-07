@@ -77,7 +77,7 @@ func (r *repoTagResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"repo_type": schema.StringAttribute{
-				Description: "Kind of the repository: `model`, `dataset` or `space`. Defaults to `model`. " +
+				Description: "Kind of the repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`. " +
 					"Changing it replaces the tag.",
 				Optional: true,
 				Computed: true,

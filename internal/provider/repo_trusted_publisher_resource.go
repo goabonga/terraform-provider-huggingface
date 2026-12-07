@@ -110,7 +110,7 @@ func (r *repoTrustedPublisherResource) Schema(_ context.Context, _ resource.Sche
 				},
 			},
 			"repo_type": schema.StringAttribute{
-				Description: "Kind of the repository: `model`, `dataset` or `space`. Defaults to `model`.",
+				Description: "Kind of the repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`.",
 				Optional:    true,
 				Computed:    true,
 				Default:     stringdefault.StaticString(client.RepoTypeModel),

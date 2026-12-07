@@ -15,10 +15,13 @@ const (
 	RepoTypeModel   = "model"
 	RepoTypeDataset = "dataset"
 	RepoTypeSpace   = "space"
+	// RepoTypeKernel is a repository of compute kernels. The Hub only lets
+	// the accounts it gave access to create one.
+	RepoTypeKernel = "kernel"
 )
 
 // RepoTypes lists the kinds of repository.
-var RepoTypes = []string{RepoTypeModel, RepoTypeDataset, RepoTypeSpace}
+var RepoTypes = []string{RepoTypeModel, RepoTypeDataset, RepoTypeSpace, RepoTypeKernel}
 
 // RepoRef names a repository: its kind, its owner and its name.
 type RepoRef struct {
