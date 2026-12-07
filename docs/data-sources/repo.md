@@ -3,12 +3,12 @@
 page_title: "huggingface_repo Data Source - huggingface"
 subcategory: ""
 description: |-
-  A repository of the Hub that exists already: a model, a dataset or a Space.
+  A repository of the Hub that exists already: a model, a dataset, a Space or a kernel.
 ---
 
 # huggingface_repo (Data Source)
 
-A repository of the Hub that exists already: a model, a dataset or a Space.
+A repository of the Hub that exists already: a model, a dataset, a Space or a kernel.
 
 ## Example Usage
 
@@ -41,7 +41,7 @@ output "space_url" {
 
 ### Optional
 
-- `type` (String) Kind of repository: `model`, `dataset` or `space`. Defaults to `model`.
+- `type` (String) Kind of repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`.
 
 ### Read-Only
 

@@ -3,12 +3,12 @@
 page_title: "huggingface_repo Resource - huggingface"
 subcategory: ""
 description: |-
-  A repository of the Hub: a model, a dataset or a Space. Deleting the resource deletes the repository and everything it holds.
+  A repository of the Hub: a model, a dataset, a Space or a kernel. The Hub only lets the accounts it gave access to create a kernel. Deleting the resource deletes the repository and everything it holds.
 ---
 
 # huggingface_repo (Resource)
 
-A repository of the Hub: a model, a dataset or a Space. Deleting the resource deletes the repository and everything it holds.
+A repository of the Hub: a model, a dataset, a Space or a kernel. The Hub only lets the accounts it gave access to create a kernel. Deleting the resource deletes the repository and everything it holds.
 
 ## Example Usage
 
@@ -46,7 +46,7 @@ resource "huggingface_repo" "space" {
 - `namespace` (String) User or organization that owns the repository. Defaults to the owner of the token. Changing it transfers the repository.
 - `private` (Boolean) Whether the repository is private. Defaults to `false`.
 - `sdk` (String) SDK of a Space: `gradio`, `docker` or `static`. Required for a Space, not allowed otherwise. Changing it replaces the Space.
-- `type` (String) Kind of repository: `model`, `dataset` or `space`. Defaults to `model`. Changing it replaces the repository.
+- `type` (String) Kind of repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`. Changing it replaces the repository.
 
 ### Read-Only
 

@@ -42,7 +42,7 @@ resource "huggingface_repo_branch" "fixes" {
 
 ### Optional
 
-- `repo_type` (String) Kind of the repository: `model`, `dataset` or `space`. Defaults to `model`. Changing it replaces the branch.
+- `repo_type` (String) Kind of the repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`. Changing it replaces the branch.
 - `starting_point` (String) Revision the branch starts from: a branch, a tag or a commit. Defaults to `main`. The Hub does not keep it: changing it replaces the branch, except right after an import.
 
 ### Read-Only

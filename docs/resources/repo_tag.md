@@ -44,7 +44,7 @@ resource "huggingface_repo_tag" "snapshot" {
 ### Optional
 
 - `message` (String) Message of the tag, which makes it an annotated tag. Changing it replaces the tag, except right after an import.
-- `repo_type` (String) Kind of the repository: `model`, `dataset` or `space`. Defaults to `model`. Changing it replaces the tag.
+- `repo_type` (String) Kind of the repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`. Changing it replaces the tag.
 - `revision` (String) Revision the tag marks: a branch, a tag or a commit. Defaults to `main`, as it is when the tag is created. The Hub does not keep it: changing it replaces the tag, except right after an import.
 
 ### Read-Only

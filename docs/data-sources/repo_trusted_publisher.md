@@ -33,7 +33,7 @@ output "release_issuer" {
 
 ### Optional
 
-- `repo_type` (String) Kind of the repository: `model`, `dataset` or `space`. Defaults to `model`.
+- `repo_type` (String) Kind of the repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`.
 
 ### Read-Only
 

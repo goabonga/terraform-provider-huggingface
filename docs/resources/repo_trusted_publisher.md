@@ -52,7 +52,7 @@ resource "huggingface_repo_trusted_publisher" "tests" {
 ### Optional
 
 - `permissions` (Set of String) What the exchanged token may do on the repository: `repo.content.read`, `repo.content.write`. Defaults to `repo.content.write`.
-- `repo_type` (String) Kind of the repository: `model`, `dataset` or `space`. Defaults to `model`.
+- `repo_type` (String) Kind of the repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`.
 
 ### Read-Only
 
