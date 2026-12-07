@@ -73,6 +73,11 @@ func (d *repoDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Description: "SDK of a Space: `gradio`, `docker` or `static`. Null for another repository.",
 				Computed:    true,
 			},
+			"gated": schema.StringAttribute{
+				Description: "How the access to the repository is gated: its users ask for it and get " +
+					"it at once (`auto`) or when an owner accepts (`manual`). Null when it is not gated.",
+				Computed: true,
+			},
 			"repo_id": schema.StringAttribute{
 				Description: "Identifier of the repository on the Hub: `namespace/name`. It is the current " +
 					"one when the repository was renamed.",
@@ -116,6 +121,7 @@ func (d *repoDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	state.RepoID = types.StringValue(current.ID())
 	state.URL = types.StringValue(d.client.RepoURL(current))
 	state.Private = types.BoolValue(repo.Private)
+	state.Gated = gatedValue(repo.Gated)
 	state.SDK = types.StringNull()
 	if asked.Type == client.RepoTypeSpace {
 		state.SDK = types.StringValue(repo.SDK)
