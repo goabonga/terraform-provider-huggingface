@@ -76,3 +76,35 @@ func TestDeleteBucket(t *testing.T) {
 	}
 	expectCall(t, calls, http.MethodDelete, "/api/buckets/alice/data", nil)
 }
+
+// The regions are named cdn at the creation and cdnRegions afterwards.
+func TestBucketCDNRegions(t *testing.T) {
+	regions := []CDNRegion{{Provider: "aws", Region: "eu"}, {Provider: "gcp", Region: "us"}}
+	sent := []any{
+		map[string]any{"provider": "aws", "region": "eu"},
+		map[string]any{"provider": "gcp", "region": "us"},
+	}
+	c, calls := record(t, http.StatusOK, `{}`)
+	if err := c.CreateBucket(context.Background(), bucket, BucketSettings{CDNRegions: regions}); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPost, "/api/buckets/alice/data", map[string]any{"private": false, "cdn": sent})
+
+	c, calls = record(t, http.StatusOK, `{}`)
+	if err := c.UpdateBucket(context.Background(), bucket, BucketSettings{CDNRegions: regions}); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPut, "/api/buckets/alice/data/settings", map[string]any{
+		"private": false, "description": "", "cdnRegions": sent,
+	})
+
+	c, _ = record(t, http.StatusOK, `{"id": "alice/data", "cdnRegions": [
+		{"provider": "aws", "region": "eu"}, {"provider": "gcp", "region": "us"}]}`)
+	got, err := c.GetBucket(context.Background(), bucket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.CDNRegions, regions) {
+		t.Errorf("got %+v", got.CDNRegions)
+	}
+}

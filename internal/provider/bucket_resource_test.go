@@ -4,12 +4,14 @@
 package provider
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -25,6 +27,25 @@ func TestParseBucketID(t *testing.T) {
 		if _, ok := parseBucketID(id); ok {
 			t.Errorf("%q: accepted", id)
 		}
+	}
+}
+
+// No region is no attribute; the regions come back as they went.
+func TestCDNRegionsValue(t *testing.T) {
+	if got := cdnRegionsValue(nil); !got.IsNull() {
+		t.Errorf("no region: got %s", got)
+	}
+	if got := cdnRegionsValue([]client.CDNRegion{}); !got.IsNull() {
+		t.Errorf("empty list: got %s", got)
+	}
+	regions := []client.CDNRegion{{Provider: "aws", Region: "eu"}, {Provider: "gcp", Region: "us"}}
+	var diags diag.Diagnostics
+	got := cdnRegions(context.Background(), cdnRegionsValue(regions), &diags)
+	if diags.HasError() || !reflect.DeepEqual(got, regions) {
+		t.Errorf("got %+v %v", got, diags)
+	}
+	if got := cdnRegions(context.Background(), cdnRegionsValue(nil), &diags); len(got) != 0 || diags.HasError() {
+		t.Errorf("no region: got %+v %v", got, diags)
 	}
 }
 
