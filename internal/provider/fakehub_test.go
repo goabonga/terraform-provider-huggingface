@@ -50,6 +50,9 @@ type fakeHub struct {
 	buckets map[string]client.Bucket
 	// jobs holds the scheduled jobs, deleted ones included.
 	jobs []*fakeJob
+	// mcpTools holds the Spaces of the MCP settings, by the identifier of
+	// their object.
+	mcpTools []string
 }
 
 // fakeKey is a variable or a secret of a Space of the fake Hub.
@@ -219,7 +222,7 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.serveFile(w, r) || h.serveBuckets(w, r, raw) || h.serveJobs(w, r, raw) {
+	if h.serveFile(w, r) || h.serveBuckets(w, r, raw) || h.serveJobs(w, r, raw) || h.serveMCP(w, r, raw) {
 		return
 	}
 
@@ -249,7 +252,7 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	action := strings.Join(parts[3:], "/")
 	switch r.Method + " " + action {
 	case "GET ":
-		answer := map[string]any{"id": repo.ID, "private": repo.Private}
+		answer := map[string]any{"_id": fakeObjectID(repo), "id": repo.ID, "private": repo.Private}
 		if repo.Type == "space" {
 			answer["sdk"] = repo.SDK
 			hardware, sleep := "cpu-basic", any(nil)

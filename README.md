@@ -53,6 +53,9 @@ environment variable. See [docs/index.md](docs/index.md).
   Hub, its visibility and its description.
 - [`huggingface_scheduled_job`](docs/resources/scheduled_job.md): a job the
   Hub runs on a CRON schedule, from a Docker image or a Space.
+- [`huggingface_mcp_settings`](docs/resources/mcp_settings.md): the Spaces
+  the MCP server of the Hub offers as tools to the agents of the owner of
+  the token.
 
 ## Data sources
 
@@ -83,6 +86,8 @@ environment variable. See [docs/index.md](docs/index.md).
   the Hub that exists already.
 - [`huggingface_scheduled_job`](docs/data-sources/scheduled_job.md): a
   scheduled job of the Hub that exists already.
+- [`huggingface_mcp_settings`](docs/data-sources/mcp_settings.md): the
+  Spaces the MCP server of the Hub offers as tools already.
 
 ## Development
 
@@ -137,6 +142,7 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 | --- | --- |
 | `HF_TOKEN` | Access token with the write role, of the account the tests work in. Required. |
 | `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
+| `HF_E2E_MCP_SETTINGS` | Set to `1` to run the tests of the MCP settings, which are skipped without it: an account has one set of them, which the tests replace and leave without a Space, and the Hub refuses them to some tokens. |
 
 They work in the namespace of the token and delete what they create:
 
