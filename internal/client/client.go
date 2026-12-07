@@ -42,10 +42,12 @@ func (e *Error) Error() string {
 
 // Client calls the API of one Hub with one access token.
 type Client struct {
-	endpoint  string
-	token     string
-	userAgent string
-	http      *http.Client
+	endpoint string
+	// inferenceEndpoints is the address of the Inference Endpoints API.
+	inferenceEndpoints string
+	token              string
+	userAgent          string
+	http               *http.Client
 }
 
 // New returns a client of the Hub at endpoint, an absolute http or https
@@ -59,10 +61,11 @@ func New(endpoint, token, userAgent string) (*Client, error) {
 		return nil, fmt.Errorf("endpoint %q: not an absolute http or https URL", endpoint)
 	}
 	return &Client{
-		endpoint:  strings.TrimRight(endpoint, "/"),
-		token:     token,
-		userAgent: userAgent,
-		http:      &http.Client{Timeout: 30 * time.Second},
+		endpoint:           strings.TrimRight(endpoint, "/"),
+		inferenceEndpoints: DefaultInferenceEndpointsEndpoint,
+		token:              token,
+		userAgent:          userAgent,
+		http:               &http.Client{Timeout: 30 * time.Second},
 	}, nil
 }
 
