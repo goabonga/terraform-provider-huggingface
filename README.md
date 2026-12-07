@@ -147,6 +147,8 @@ They work in the namespace of the token and delete what they create:
 - webhooks that send to `https://example.com/tf-e2e`;
 - private collections named `tf-e2e-*`;
 - private buckets named `tf-e2e-*`;
+- private containers named `tf-e2e-*`: the account of the token needs
+  container publishing, which its owner enables on the Hub;
 - a scheduled job on `cpu-basic` that never runs: it is suspended.
 
 ## Code quality
