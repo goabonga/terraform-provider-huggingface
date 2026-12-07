@@ -51,6 +51,9 @@ type fakeHub struct {
 	// volumes holds the volumes of the Spaces that have some, by
 	// namespace/name.
 	volumes map[string][]client.SpaceVolume
+	// grants holds the users who were given the access to the gated
+	// repositories, by type/namespace/name.
+	grants map[string][]string
 	// jobs holds the scheduled jobs, deleted ones included.
 	jobs []*fakeJob
 }
@@ -89,7 +92,8 @@ func newFakeHub(t *testing.T) *fakeHub {
 	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{},
 		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{},
 		files: map[string]map[string]string{}, publishers: map[string][]client.TrustedPublisher{},
-		buckets: map[string]client.Bucket{}, volumes: map[string][]client.SpaceVolume{}}
+		buckets: map[string]client.Bucket{}, volumes: map[string][]client.SpaceVolume{},
+		grants: map[string][]string{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serveOneCommit))
 	t.Cleanup(h.Close)
 	return h
@@ -250,6 +254,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(parts) > 4 && parts[3] == "settings" && parts[4] == "trusted-publishers" {
 		h.servePublishers(w, r.Method, strings.TrimSuffix(parts[0], "s")+"/"+parts[1]+"/"+parts[2], strings.Join(parts[5:], "/"), raw)
+		return
+	}
+	if len(parts) > 4 && parts[3] == "user-access-request" {
+		h.serveGrants(w, r.Method, repo, parts[4], text("user"), text("status"))
 		return
 	}
 	if len(parts) > 3 && (parts[3] == "paths-info" || parts[3] == "commit") {
