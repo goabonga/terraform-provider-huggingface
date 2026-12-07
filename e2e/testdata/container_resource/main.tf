@@ -18,10 +18,19 @@ variable "description" {
   default = null
 }
 
+variable "cdn_regions" {
+  type = list(object({
+    provider = string
+    region   = string
+  }))
+  default = null
+}
+
 resource "huggingface_container" "data" {
   name        = var.name
   private     = true
   description = var.description
+  cdn_regions = var.cdn_regions
 }
 
 output "id" {
@@ -34,4 +43,10 @@ output "url" {
 
 output "description" {
   value = huggingface_container.data.description == null ? "none" : huggingface_container.data.description
+}
+
+output "cdn_regions" {
+  value = huggingface_container.data.cdn_regions == null ? "none" : join(",", sort([
+    for region in huggingface_container.data.cdn_regions : "${region.provider}/${region.region}"
+  ]))
 }
