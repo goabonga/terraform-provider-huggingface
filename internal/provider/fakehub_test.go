@@ -48,6 +48,9 @@ type fakeHub struct {
 	publishers map[string][]client.TrustedPublisher
 	// buckets holds the buckets, by namespace/name.
 	buckets map[string]client.Bucket
+	// volumes holds the volumes of the Spaces that have some, by
+	// namespace/name.
+	volumes map[string][]client.SpaceVolume
 	// jobs holds the scheduled jobs, deleted ones included.
 	jobs []*fakeJob
 }
@@ -84,7 +87,7 @@ func newFakeHub(t *testing.T) *fakeHub {
 	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{},
 		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{},
 		files: map[string]map[string]string{}, publishers: map[string][]client.TrustedPublisher{},
-		buckets: map[string]client.Bucket{}}
+		buckets: map[string]client.Bucket{}, volumes: map[string][]client.SpaceVolume{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serveOneCommit))
 	t.Cleanup(h.Close)
 	return h
@@ -218,6 +221,9 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		delete(h.repos, key)
+		if text("type") == "space" {
+			delete(h.volumes, text("organization")+"/"+text("name"))
+		}
 		return
 	}
 
@@ -271,6 +277,9 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 				"hardware":  map[string]string{"current": hardware, "requested": hardware},
 				"gcTimeout": sleep,
 			}
+			if volumes := h.volumes[repo.ID]; len(volumes) > 0 {
+				answer["runtime"].(map[string]any)["volumes"] = volumes
+			}
 		}
 		_ = json.NewEncoder(w).Encode(answer)
 	case "PUT settings":
@@ -314,6 +323,8 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_, _ = w.Write([]byte("{}"))
+	case "PUT volumes", "DELETE volumes":
+		h.serveVolumes(w, r.Method, repo, raw)
 	case "GET variables", "GET secrets":
 		answer := map[string]map[string]string{}
 		for key, k := range h.spaceKeys(w, repo, action) {
