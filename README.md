@@ -86,6 +86,8 @@ environment variable. See [docs/index.md](docs/index.md).
   the Hub that exists already.
 - [`huggingface_scheduled_job`](docs/data-sources/scheduled_job.md): a
   scheduled job of the Hub that exists already.
+- [`huggingface_mcp_settings`](docs/data-sources/mcp_settings.md): the
+  Spaces the MCP server of the Hub offers as tools already.
 
 ## Development
 
