@@ -18,6 +18,7 @@ resource "huggingface_bucket" "data" {
   name        = "data"
   private     = true
   description = "Raw data"
+  cdn_regions = [{ provider = "aws", region = "eu" }]
 }
 `
 	resource.Test(t, resource.TestCase{
@@ -35,6 +36,10 @@ data "huggingface_bucket" "test" {
 					resource.TestCheckResourceAttr(name, "id", "alice/data"),
 					resource.TestCheckResourceAttr(name, "private", "true"),
 					resource.TestCheckResourceAttr(name, "description", "Raw data"),
+					resource.TestCheckResourceAttr(name, "cdn_regions.#", "1"),
+					resource.TestCheckTypeSetElemNestedAttrs(name, "cdn_regions.*", map[string]string{
+						"provider": "aws", "region": "eu",
+					}),
 					resource.TestCheckResourceAttrPair(name, "url", "huggingface_bucket.data", "url"),
 				),
 			},
