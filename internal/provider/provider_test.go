@@ -72,13 +72,21 @@ func newHub(t *testing.T) *hub {
 // configure runs Configure with the given attributes; nil leaves one out.
 func configure(t *testing.T, token, endpoint any) provider.ConfigureResponse {
 	t.Helper()
+	return configureAPIs(t, token, endpoint, nil)
+}
+
+// configureAPIs is configure with the address of the Inference Endpoints
+// API as well.
+func configureAPIs(t *testing.T, token, endpoint, inferenceEndpoints any) provider.ConfigureResponse {
+	t.Helper()
 	ctx := context.Background()
 	p := New("1.2.3")()
 	var schema provider.SchemaResponse
 	p.Schema(ctx, provider.SchemaRequest{}, &schema)
 	raw := tftypes.NewValue(schema.Schema.Type().TerraformType(ctx), map[string]tftypes.Value{
-		"token":    tftypes.NewValue(tftypes.String, token),
-		"endpoint": tftypes.NewValue(tftypes.String, endpoint),
+		"token":                        tftypes.NewValue(tftypes.String, token),
+		"endpoint":                     tftypes.NewValue(tftypes.String, endpoint),
+		"inference_endpoints_endpoint": tftypes.NewValue(tftypes.String, inferenceEndpoints),
 	})
 	var resp provider.ConfigureResponse
 	p.Configure(ctx, provider.ConfigureRequest{Config: tfsdk.Config{Schema: schema.Schema, Raw: raw}}, &resp)
@@ -149,12 +157,54 @@ func TestConfigureRejectsInvalidEndpoint(t *testing.T) {
 }
 
 func TestConfigureRejectsUnknownValues(t *testing.T) {
-	resp := configure(t, tftypes.UnknownValue, tftypes.UnknownValue)
+	resp := configureAPIs(t, tftypes.UnknownValue, tftypes.UnknownValue, tftypes.UnknownValue)
 	var summaries []string
 	for _, d := range resp.Diagnostics {
 		summaries = append(summaries, d.Summary())
 	}
-	if got := strings.Join(summaries, ", "); got != "Unknown token, Unknown endpoint" {
+	if got := strings.Join(summaries, ", "); got != "Unknown token, Unknown endpoint, Unknown inference endpoints endpoint" {
 		t.Errorf("diagnostics: got %q", got)
+	}
+}
+
+// The address of the Inference Endpoints API comes from the configuration,
+// then from the environment, then it is the public one. The address of the
+// Hub does not change it.
+func TestConfigureInferenceEndpointsEndpoint(t *testing.T) {
+	address := func(resp provider.ConfigureResponse) string {
+		t.Helper()
+		if resp.Diagnostics.HasError() {
+			t.Fatalf("configure: %v", resp.Diagnostics)
+		}
+		c, ok := resp.ResourceData.(*client.Client)
+		if !ok {
+			t.Fatalf("resource data: got %T, want a *client.Client", resp.ResourceData)
+		}
+		return c.InferenceEndpointsEndpoint()
+	}
+	t.Setenv("HF_TOKEN", "")
+	t.Setenv("HF_ENDPOINT", "")
+	t.Setenv("HF_INFERENCE_ENDPOINTS_ENDPOINT", "")
+	if got := address(configureAPIs(t, nil, "http://127.0.0.1:1", nil)); got != client.DefaultInferenceEndpointsEndpoint {
+		t.Errorf("default: got %q", got)
+	}
+	t.Setenv("HF_INFERENCE_ENDPOINTS_ENDPOINT", "http://127.0.0.1:2/")
+	if got := address(configureAPIs(t, nil, nil, nil)); got != "http://127.0.0.1:2" {
+		t.Errorf("environment: got %q", got)
+	}
+	if got := address(configureAPIs(t, nil, nil, "http://127.0.0.1:3")); got != "http://127.0.0.1:3" {
+		t.Errorf("configuration: got %q", got)
+	}
+}
+
+func TestConfigureRejectsInvalidInferenceEndpointsEndpoint(t *testing.T) {
+	t.Setenv("HF_TOKEN", "")
+	t.Setenv("HF_ENDPOINT", "")
+	resp := configureAPIs(t, nil, nil, "api.endpoints.huggingface.cloud")
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("no error")
+	}
+	if got := resp.Diagnostics[0].Summary(); got != "Invalid inference endpoints endpoint" {
+		t.Errorf("summary: got %q", got)
 	}
 }

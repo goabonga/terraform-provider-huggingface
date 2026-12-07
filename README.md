@@ -18,6 +18,7 @@ provider "huggingface" {
 | --- | --- | --- |
 | `token` | `HF_TOKEN` | Access token of the Hugging Face Hub. |
 | `endpoint` | `HF_ENDPOINT` | Address of the Hub; `https://huggingface.co` by default. |
+| `inference_endpoints_endpoint` | `HF_INFERENCE_ENDPOINTS_ENDPOINT` | Address of the Inference Endpoints API; `https://api.endpoints.huggingface.cloud` by default. |
 
 An attribute left out of the configuration takes the value of its
 environment variable. See [docs/index.md](docs/index.md).
@@ -53,6 +54,9 @@ environment variable. See [docs/index.md](docs/index.md).
   Hub, its visibility and its description.
 - [`huggingface_scheduled_job`](docs/resources/scheduled_job.md): a job the
   Hub runs on a CRON schedule, from a Docker image or a Space.
+- [`huggingface_inference_endpoint`](docs/resources/inference_endpoint.md):
+  a model deployed on dedicated hardware by Inference Endpoints, with its
+  container, its hardware and its replicas.
 
 ## Data sources
 
@@ -83,6 +87,10 @@ environment variable. See [docs/index.md](docs/index.md).
   the Hub that exists already.
 - [`huggingface_scheduled_job`](docs/data-sources/scheduled_job.md): a
   scheduled job of the Hub that exists already.
+-
+  [`huggingface_inference_endpoint`](docs/data-sources/inference_endpoint.md):
+  an inference endpoint that exists already, with its status and its
+  address.
 
 ## Development
 
@@ -137,6 +145,7 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 | --- | --- |
 | `HF_TOKEN` | Access token with the write role, of the account the tests work in. Required. |
 | `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
+| `HF_E2E_INFERENCE_ENDPOINT` | Set it to `1` to run the tests that create an inference endpoint, which is billed. They are skipped without it. |
 
 They work in the namespace of the token and delete what they create:
 
@@ -147,7 +156,15 @@ They work in the namespace of the token and delete what they create:
 - webhooks that send to `https://example.com/tf-e2e`;
 - private collections named `tf-e2e-*`;
 - private buckets named `tf-e2e-*`;
-- a scheduled job on `cpu-basic` that never runs: it is suspended.
+- a scheduled job on `cpu-basic` that never runs: it is suspended;
+- with `HF_E2E_INFERENCE_ENDPOINT` only, inference endpoints named
+  `tf-e2e-*`, the one thing here that is billed: every minute a replica
+  runs. They serve a tiny model on the smallest CPU (`intel-spr` `x1`,
+  $0.033 an hour at the time of writing) and scale to zero, and a test
+  keeps one for the few minutes it takes to start: a few cents at most.
+  The namespace of the token needs a payment method. A test that is
+  interrupted leaves its endpoint: delete it on the page of Inference
+  Endpoints.
 
 ## Code quality
 

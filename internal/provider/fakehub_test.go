@@ -50,6 +50,8 @@ type fakeHub struct {
 	buckets map[string]client.Bucket
 	// jobs holds the scheduled jobs, deleted ones included.
 	jobs []*fakeJob
+	// endpoints holds the inference endpoints, by namespace/name.
+	endpoints map[string]*fakeEndpoint
 }
 
 // fakeKey is a variable or a secret of a Space of the fake Hub.
@@ -82,20 +84,22 @@ func newFakeHub(t *testing.T) *fakeHub {
 	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{},
 		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{},
 		files: map[string]map[string]string{}, publishers: map[string][]client.TrustedPublisher{},
-		buckets: map[string]client.Bucket{}}
+		buckets: map[string]client.Bucket{}, endpoints: map[string]*fakeEndpoint{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serveOneCommit))
 	t.Cleanup(h.Close)
 	return h
 }
 
-// providerConfig is the provider block that points at the fake Hub.
+// providerConfig is the provider block that points at the fake Hub, which
+// is the Inference Endpoints API as well.
 func (h *fakeHub) providerConfig() string {
 	return fmt.Sprintf(`
 provider "huggingface" {
-  endpoint = %q
-  token    = %q
+  endpoint                     = %q
+  inference_endpoints_endpoint = %q
+  token                        = %q
 }
-`, h.URL, fakeHubToken)
+`, h.URL, h.URL, fakeHubToken)
 }
 
 // repo returns a copy of a repository, or nil: key is type/namespace/name.
@@ -219,7 +223,7 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.serveFile(w, r) || h.serveBuckets(w, r, raw) || h.serveJobs(w, r, raw) {
+	if h.serveFile(w, r) || h.serveBuckets(w, r, raw) || h.serveJobs(w, r, raw) || h.serveEndpoints(w, r, raw) {
 		return
 	}
 

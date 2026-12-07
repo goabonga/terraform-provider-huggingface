@@ -37,4 +37,5 @@ provider "huggingface" {
 ### Optional
 
 - `endpoint` (String) Address of the Hugging Face Hub. Defaults to the `HF_ENDPOINT` environment variable, then to `https://huggingface.co`.
+- `inference_endpoints_endpoint` (String) Address of the Inference Endpoints API, which is not part of the Hub. Defaults to the `HF_INFERENCE_ENDPOINTS_ENDPOINT` environment variable, then to `https://api.endpoints.huggingface.cloud`.
 - `token` (String, Sensitive) Access token of the Hugging Face Hub. Defaults to the `HF_TOKEN` environment variable.
