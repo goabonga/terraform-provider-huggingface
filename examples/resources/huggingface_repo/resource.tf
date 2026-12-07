@@ -17,6 +17,13 @@ resource "huggingface_repo" "gated" {
   gated = "manual"
 }
 
+# A dataset nobody opens a discussion or a pull request on.
+resource "huggingface_repo" "closed" {
+  type                 = "dataset"
+  name                 = "my-closed-dataset"
+  discussions_disabled = true
+}
+
 # A Space needs an SDK.
 resource "huggingface_repo" "space" {
   type = "space"
