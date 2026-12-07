@@ -69,6 +69,8 @@ type fakeRepo struct {
 	SDK     string
 	// Gated is how the access is gated: auto, manual, or empty.
 	Gated string
+	// DiscussionsDisabled is whether nobody can open a discussion.
+	DiscussionsDisabled bool
 	// Domain is the custom domain of a Space, or empty.
 	Domain string
 	// Hardware is the flavor a Space asked for; empty is the free one.
@@ -289,7 +291,18 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_ = json.NewEncoder(w).Encode(answer)
+	case "GET discussions":
+		// The Hub only tells that the discussions are disabled by refusing
+		// to list them.
+		if repo.DiscussionsDisabled {
+			h.fail(w, http.StatusForbidden, "Discussions are disabled for this repo")
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"discussions": []any{}, "count": 0, "start": 0})
 	case "PUT settings":
+		if disabled, ok := body["discussionsDisabled"].(bool); ok {
+			repo.DiscussionsDisabled = disabled
+		}
 		if private, ok := body["private"].(bool); ok {
 			repo.Private = private
 		}

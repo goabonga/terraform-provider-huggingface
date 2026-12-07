@@ -78,6 +78,10 @@ func (d *repoDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 					"it at once (`auto`) or when an owner accepts (`manual`). Null when it is not gated.",
 				Computed: true,
 			},
+			"discussions_disabled": schema.BoolAttribute{
+				Description: "Whether the discussions and the pull requests of the repository are disabled.",
+				Computed:    true,
+			},
 			"repo_id": schema.StringAttribute{
 				Description: "Identifier of the repository on the Hub: `namespace/name`. It is the current " +
 					"one when the repository was renamed.",
@@ -122,6 +126,12 @@ func (d *repoDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	state.URL = types.StringValue(d.client.RepoURL(current))
 	state.Private = types.BoolValue(repo.Private)
 	state.Gated = gatedValue(repo.Gated)
+	disabled, err := d.client.GetRepoDiscussionsDisabled(ctx, current)
+	if err != nil {
+		addHubError(&resp.Diagnostics, "Unable to read the discussions of the "+current.Type+" "+current.ID(), err)
+		return
+	}
+	state.DiscussionsDisabled = types.BoolValue(disabled)
 	state.SDK = types.StringNull()
 	if asked.Type == client.RepoTypeSpace {
 		state.SDK = types.StringValue(repo.SDK)
