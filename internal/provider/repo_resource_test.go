@@ -150,6 +150,61 @@ resource "huggingface_repo" "test" {
 	})
 }
 
+// A kernel is a repository like the others: it has branches, tags and
+// files.
+func TestAccRepoResource_kernel(t *testing.T) {
+	h := newFakeHub(t)
+	const name = "huggingface_repo.test"
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckReposDestroyed(h),
+		Steps: []resource.TestStep{
+			{
+				Config: h.providerConfig() + `
+resource "huggingface_repo" "test" {
+  type    = "kernel"
+  name    = "attention"
+  private = true
+}
+
+resource "huggingface_repo_branch" "dev" {
+  repo_type = huggingface_repo.test.type
+  repo_id   = huggingface_repo.test.repo_id
+  name      = "dev"
+}
+
+resource "huggingface_repo_file" "readme" {
+  repo_type = huggingface_repo.test.type
+  repo_id   = huggingface_repo.test.repo_id
+  path      = "README.md"
+  content   = "# attention"
+}
+
+data "huggingface_repo" "test" {
+  type      = "kernel"
+  namespace = huggingface_repo.test.namespace
+  name      = huggingface_repo.test.name
+}
+`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "id", "kernel/alice/attention"),
+					resource.TestCheckResourceAttr(name, "repo_id", "alice/attention"),
+					resource.TestCheckResourceAttr(name, "url", h.URL+"/kernels/alice/attention"),
+					resource.TestCheckNoResourceAttr(name, "sdk"),
+					resource.TestCheckResourceAttr("data.huggingface_repo.test", "id", "kernel/alice/attention"),
+					resource.TestCheckResourceAttr("data.huggingface_repo.test", "private", "true"),
+					testAccCheckRepo(h, "kernel/alice/attention", fakeRepo{Type: "kernel", ID: "alice/attention", Private: true}),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
 func TestAccRepoResource_space(t *testing.T) {
 	h := newFakeHub(t)
 	const name = "huggingface_repo.test"
@@ -242,6 +297,9 @@ func TestAccRepoResource_invalid(t *testing.T) {
 		"unknown sdk": {`type = "space"
   name = "demo"
   sdk  = "streamlit"`, `Invalid Attribute Value Match`},
+		"kernel with sdk": {`type = "kernel"
+  name = "attention"
+  sdk  = "docker"`, `Unexpected SDK`},
 		"foreign namespace": {`namespace = "mallory"
   name      = "bert"`, `Unable to create the model mallory/bert`},
 	}
