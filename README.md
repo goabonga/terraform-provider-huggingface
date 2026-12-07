@@ -86,6 +86,8 @@ environment variable. See [docs/index.md](docs/index.md).
   a repository that exists already, with the commit it is at.
 - [`huggingface_repo_tag`](docs/data-sources/repo_tag.md): a tag of a
   repository that exists already.
+- [`huggingface_repo_access_grant`](docs/data-sources/repo_access_grant.md):
+  the access a user has to a gated model or dataset already.
 - [`huggingface_repo_file`](docs/data-sources/repo_file.md): a text file of
   a repository that exists already, at a branch, a tag or a commit.
 -
