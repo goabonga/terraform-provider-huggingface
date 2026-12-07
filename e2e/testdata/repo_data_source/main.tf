@@ -48,6 +48,14 @@ output "gated" {
   value = data.huggingface_repo.dataset.gated
 }
 
+output "visibility" {
+  value = data.huggingface_repo.dataset.visibility
+}
+
+output "gpt2_visibility" {
+  value = data.huggingface_repo.gpt2.visibility
+}
+
 output "gpt2_id" {
   value = data.huggingface_repo.gpt2.id
 }
