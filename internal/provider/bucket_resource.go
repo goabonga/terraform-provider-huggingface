@@ -7,7 +7,10 @@ import (
 	"context"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -38,15 +41,62 @@ type bucketModel struct {
 	Name        types.String `tfsdk:"name"`
 	Private     types.Bool   `tfsdk:"private"`
 	Description types.String `tfsdk:"description"`
+	CDNRegions  types.Set    `tfsdk:"cdn_regions"`
 	URL         types.String `tfsdk:"url"`
+}
+
+// cdnRegionModel is an element of cdn_regions.
+type cdnRegionModel struct {
+	Provider types.String `tfsdk:"provider"`
+	Region   types.String `tfsdk:"region"`
+}
+
+// cdnRegionType is the type of an element of cdn_regions.
+var cdnRegionType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"provider": types.StringType,
+	"region":   types.StringType,
+}}
+
+// cdnRegionsValue is cdn_regions for the regions the Hub gives: null when
+// there is none, as a configuration without the attribute.
+func cdnRegionsValue(regions []client.CDNRegion) types.Set {
+	if len(regions) == 0 {
+		return types.SetNull(cdnRegionType)
+	}
+	elements := make([]attr.Value, 0, len(regions))
+	for _, region := range regions {
+		elements = append(elements, types.ObjectValueMust(cdnRegionType.AttrTypes, map[string]attr.Value{
+			"provider": types.StringValue(region.Provider),
+			"region":   types.StringValue(region.Region),
+		}))
+	}
+	return types.SetValueMust(cdnRegionType, elements)
+}
+
+// cdnRegions is what cdn_regions asks the Hub for.
+func cdnRegions(ctx context.Context, set types.Set, diags *diag.Diagnostics) []client.CDNRegion {
+	var elements []cdnRegionModel
+	diags.Append(set.ElementsAs(ctx, &elements, false)...)
+	regions := make([]client.CDNRegion, 0, len(elements))
+	for _, element := range elements {
+		regions = append(regions, client.CDNRegion{
+			Provider: element.Provider.ValueString(),
+			Region:   element.Region.ValueString(),
+		})
+	}
+	return regions
 }
 
 func (m *bucketModel) ref() client.BucketRef {
 	return client.BucketRef{Namespace: m.Namespace.ValueString(), Name: m.Name.ValueString()}
 }
 
-func (m *bucketModel) settings() client.BucketSettings {
-	return client.BucketSettings{Private: m.Private.ValueBool(), Description: m.Description.ValueString()}
+func (m *bucketModel) settings(ctx context.Context, diags *diag.Diagnostics) client.BucketSettings {
+	return client.BucketSettings{
+		Private:     m.Private.ValueBool(),
+		Description: m.Description.ValueString(),
+		CDNRegions:  cdnRegions(ctx, m.CDNRegions, diags),
+	}
 }
 
 // set writes what the Hub says of a bucket into the model.
@@ -60,6 +110,7 @@ func (m *bucketModel) set(hub *client.Client, ref client.BucketRef, bucket *clie
 	if bucket.Description != "" {
 		m.Description = types.StringValue(bucket.Description)
 	}
+	m.CDNRegions = cdnRegionsValue(bucket.CDNRegions)
 }
 
 // parseBucketID splits the identifier of a bucket: namespace/name.
@@ -128,6 +179,32 @@ func (r *bucketResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 					stringvalidator.LengthAtLeast(1),
 				},
 			},
+			"cdn_regions": schema.SetNestedAttribute{
+				Description: "Regions of the cloud providers where the CDN of the Hub is warmed up with " +
+					"the content of the bucket. None by default.",
+				Optional: true,
+				Validators: []validator.Set{
+					setvalidator.SizeAtLeast(1),
+				},
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"provider": schema.StringAttribute{
+							Description: "Cloud provider: `gcp` or `aws`.",
+							Required:    true,
+							Validators: []validator.String{
+								stringvalidator.OneOf(client.CDNProviders...),
+							},
+						},
+						"region": schema.StringAttribute{
+							Description: "Region of the cloud provider: `us` or `eu`.",
+							Required:    true,
+							Validators: []validator.String{
+								stringvalidator.OneOf(client.CDNRegionNames...),
+							},
+						},
+					},
+				},
+			},
 			"url": schema.StringAttribute{
 				Description: "Address of the page of the bucket.",
 				Computed:    true,
@@ -158,12 +235,17 @@ func (r *bucketResource) Create(ctx context.Context, req resource.CreateRequest,
 		}
 		ref.Namespace = who.Name
 	}
-	settings := plan.settings()
+	settings := plan.settings(ctx, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	if err := r.client.CreateBucket(ctx, ref, settings); err != nil {
 		addHubError(&resp.Diagnostics, "Unable to create the bucket "+ref.ID(), err)
 		return
 	}
-	plan.set(r.client, ref, &client.Bucket{Private: settings.Private, Description: settings.Description})
+	plan.set(r.client, ref, &client.Bucket{
+		Private: settings.Private, Description: settings.Description, CDNRegions: settings.CDNRegions,
+	})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -193,12 +275,17 @@ func (r *bucketResource) Update(ctx context.Context, req resource.UpdateRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	ref, settings := plan.ref(), plan.settings()
+	ref, settings := plan.ref(), plan.settings(ctx, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	if err := r.client.UpdateBucket(ctx, ref, settings); err != nil {
 		addHubError(&resp.Diagnostics, "Unable to update the bucket "+ref.ID(), err)
 		return
 	}
-	plan.set(r.client, ref, &client.Bucket{Private: settings.Private, Description: settings.Description})
+	plan.set(r.client, ref, &client.Bucket{
+		Private: settings.Private, Description: settings.Description, CDNRegions: settings.CDNRegions,
+	})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -227,6 +314,7 @@ func (r *bucketResource) ImportState(ctx context.Context, req resource.ImportSta
 		Name:        types.StringValue(ref.Name),
 		Private:     types.BoolNull(),
 		Description: types.StringNull(),
+		CDNRegions:  types.SetNull(cdnRegionType),
 		URL:         types.StringValue(r.client.BucketURL(ref)),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
