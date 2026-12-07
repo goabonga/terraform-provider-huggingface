@@ -25,8 +25,8 @@ environment variable. See [docs/index.md](docs/index.md).
 ## Resources
 
 - [`huggingface_repo`](docs/resources/repo.md): a model, a dataset or a
-  Space, with its visibility and the gating of its access; renamed and
-  transferred in place.
+  Space, with its visibility, the gating of its access and whether its
+  discussions are disabled; renamed and transferred in place.
 - [`huggingface_space_variable`](docs/resources/space_variable.md): a
   public environment variable of a Space.
 - [`huggingface_space_secret`](docs/resources/space_secret.md): a secret
