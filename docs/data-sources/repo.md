@@ -47,7 +47,8 @@ output "space_url" {
 
 - `gated` (String) How the access to the repository is gated: its users ask for it and get it at once (`auto`) or when an owner accepts (`manual`). Null when it is not gated.
 - `id` (String) Identifier of the repository as a resource: `type/namespace/name`.
-- `private` (Boolean) Whether the repository is private.
+- `private` (Boolean) Whether the repository is private; `true` for a protected Space.
 - `repo_id` (String) Identifier of the repository on the Hub: `namespace/name`. It is the current one when the repository was renamed.
 - `sdk` (String) SDK of a Space: `gradio`, `docker` or `static`. Null for another repository.
 - `url` (String) Address of the page of the repository.
+- `visibility` (String) Who sees the repository: `public`, `private` or, for a Space, `protected`: everyone uses the Space while its files stay private.

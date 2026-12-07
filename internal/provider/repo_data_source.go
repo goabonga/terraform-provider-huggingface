@@ -66,8 +66,13 @@ func (d *repoDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				},
 			},
 			"private": schema.BoolAttribute{
-				Description: "Whether the repository is private.",
+				Description: "Whether the repository is private; `true` for a protected Space.",
 				Computed:    true,
+			},
+			"visibility": schema.StringAttribute{
+				Description: "Who sees the repository: `public`, `private` or, for a Space, `protected`: " +
+					"everyone uses the Space while its files stay private.",
+				Computed: true,
 			},
 			"sdk": schema.StringAttribute{
 				Description: "SDK of a Space: `gradio`, `docker` or `static`. Null for another repository.",
@@ -121,6 +126,7 @@ func (d *repoDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	state.RepoID = types.StringValue(current.ID())
 	state.URL = types.StringValue(d.client.RepoURL(current))
 	state.Private = types.BoolValue(repo.Private)
+	state.Visibility = types.StringValue(repo.Visibility)
 	state.Gated = gatedValue(repo.Gated)
 	state.SDK = types.StringNull()
 	if asked.Type == client.RepoTypeSpace {

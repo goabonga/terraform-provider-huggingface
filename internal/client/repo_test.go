@@ -109,10 +109,30 @@ func TestGetRepo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *repo != (Repo{ID: "alice/demo", Private: true, SDK: "gradio"}) {
+	if *repo != (Repo{ID: "alice/demo", Private: true, Visibility: RepoVisibilityPrivate, SDK: "gradio"}) {
 		t.Errorf("got %+v", repo)
 	}
 	expectCall(t, calls, http.MethodGet, "/api/spaces/alice/demo", nil)
+}
+
+// The Hub only gives the visibility of a Space.
+func TestGetRepoVisibility(t *testing.T) {
+	for answer, want := range map[string]string{
+		`{"id": "alice/demo", "private": false}`:                           RepoVisibilityPublic,
+		`{"id": "alice/demo", "private": true, "visibility": null}`:        RepoVisibilityPrivate,
+		`{"id": "alice/demo", "private": false, "visibility": "public"}`:   RepoVisibilityPublic,
+		`{"id": "alice/demo", "private": true, "visibility": "private"}`:   RepoVisibilityPrivate,
+		`{"id": "alice/demo", "private": true, "visibility": "protected"}`: RepoVisibilityProtected,
+	} {
+		c, _ := record(t, http.StatusOK, answer)
+		repo, err := c.GetRepo(context.Background(), space)
+		if err != nil {
+			t.Fatalf("%s: %v", answer, err)
+		}
+		if repo.Visibility != want {
+			t.Errorf("%s: got %q, want %q", answer, repo.Visibility, want)
+		}
+	}
 }
 
 func TestGetRepoNotFound(t *testing.T) {
@@ -133,12 +153,12 @@ func TestGetRepoWithoutID(t *testing.T) {
 	}
 }
 
-func TestSetRepoPrivate(t *testing.T) {
-	c, calls := record(t, http.StatusOK, `{"private": false}`)
-	if err := c.SetRepoPrivate(context.Background(), space, false); err != nil {
+func TestSetRepoVisibility(t *testing.T) {
+	c, calls := record(t, http.StatusOK, `{"visibility": "protected"}`)
+	if err := c.SetRepoVisibility(context.Background(), space, RepoVisibilityProtected); err != nil {
 		t.Fatal(err)
 	}
-	expectCall(t, calls, http.MethodPut, "/api/spaces/alice/demo/settings", map[string]any{"private": false})
+	expectCall(t, calls, http.MethodPut, "/api/spaces/alice/demo/settings", map[string]any{"visibility": "protected"})
 }
 
 func TestGetRepoGated(t *testing.T) {

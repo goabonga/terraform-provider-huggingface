@@ -21,6 +21,8 @@ func TestE2ERepoResource(t *testing.T) {
 		"url":     "https://huggingface.co/" + namespace + "/" + name,
 		"private": "true",
 		"gated":   "auto",
+
+		"visibility": "private",
 	})
 
 	// Renamed, made public and gated another way in place: the repository
@@ -31,6 +33,8 @@ func TestE2ERepoResource(t *testing.T) {
 		"repo_id": namespace + "/" + name + "-renamed",
 		"private": "false",
 		"gated":   "manual",
+
+		"visibility": "public",
 	})
 
 	// Not gated any more: the output is null, which the CLI does not keep.
