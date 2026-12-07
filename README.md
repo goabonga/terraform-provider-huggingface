@@ -137,10 +137,13 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 | --- | --- |
 | `HF_TOKEN` | Access token with the write role, of the account the tests work in. Required. |
 | `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
+| `HF_E2E_KERNEL` | Set to `1` to create a kernel: the Hub only lets the accounts it gave access to. The test is skipped without it. |
 
 They work in the namespace of the token and delete what they create:
 
 - private repositories named `tf-e2e-*`;
+- a private kernel among them, with `HF_E2E_KERNEL`; without it, a public
+  kernel is only read;
 - Spaces among them: the Hub lets an account create 20 Spaces a day, and the
   tests that create one fail once that quota is spent;
 - no paid hardware: a Space stays on `cpu-basic`;
