@@ -19,6 +19,7 @@ func TestE2EBucketResource(t *testing.T) {
 	expectOutputs(t, opts, map[string]string{
 		"url":         "https://huggingface.co/buckets/" + id,
 		"description": "none",
+		"cdn_regions": "none",
 	})
 
 	opts.Vars["description"] = "Made by an end-to-end test"
@@ -29,4 +30,15 @@ func TestE2EBucketResource(t *testing.T) {
 	delete(opts.Vars, "description")
 	applyInPlace(t, opts)
 	expectOutputs(t, opts, map[string]string{"description": "none"})
+
+	// The CDN is warmed up in two regions, then in none.
+	opts.Vars["cdn_regions"] = []map[string]string{
+		{"provider": "gcp", "region": "us"},
+		{"provider": "aws", "region": "eu"},
+	}
+	applyInPlace(t, opts)
+	expectOutputs(t, opts, map[string]string{"cdn_regions": "aws/eu,gcp/us"})
+	delete(opts.Vars, "cdn_regions")
+	applyInPlace(t, opts)
+	expectOutputs(t, opts, map[string]string{"cdn_regions": "none"})
 }
