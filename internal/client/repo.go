@@ -6,9 +6,11 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // The kinds of repository of the Hub.
@@ -144,6 +146,29 @@ func (c *Client) SetRepoPrivate(ctx context.Context, ref RepoRef, private bool) 
 // (RepoGatedManual). An empty mode opens the repository again.
 func (c *Client) SetRepoGated(ctx context.Context, ref RepoRef, mode string) error {
 	return c.do(ctx, http.MethodPut, ref.apiPath()+"/settings", map[string]Gated{"gated": Gated(mode)}, nil)
+}
+
+// discussionsDisabled is in what the Hub answers to someone who lists the
+// discussions of a repository that has none.
+const discussionsDisabled = "Discussions are disabled"
+
+// GetRepoDiscussionsDisabled tells whether the discussions and the pull
+// requests of a repository are disabled. The Hub does not say it with the
+// repository: listing its discussions is forbidden when they are.
+func (c *Client) GetRepoDiscussionsDisabled(ctx context.Context, ref RepoRef) (bool, error) {
+	err := c.do(ctx, http.MethodGet, ref.apiPath()+"/discussions", nil, nil)
+	var failure *Error
+	if errors.As(err, &failure) && failure.StatusCode == http.StatusForbidden &&
+		strings.Contains(failure.Message, discussionsDisabled) {
+		return true, nil
+	}
+	return false, err
+}
+
+// SetRepoDiscussionsDisabled disables or enables the discussions and the
+// pull requests of a repository.
+func (c *Client) SetRepoDiscussionsDisabled(ctx context.Context, ref RepoRef, disabled bool) error {
+	return c.do(ctx, http.MethodPut, ref.apiPath()+"/settings", map[string]bool{"discussionsDisabled": disabled}, nil)
 }
 
 // MoveRepo renames a repository or transfers it to another namespace. The
