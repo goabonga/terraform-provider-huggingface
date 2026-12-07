@@ -150,6 +150,72 @@ resource "huggingface_repo" "test" {
 	})
 }
 
+func TestAccRepoResource_gated(t *testing.T) {
+	h := newFakeHub(t)
+	const name = "huggingface_repo.test"
+	config := func(attributes string) string {
+		return h.providerConfig() + `
+resource "huggingface_repo" "test" {
+  name = "bert"
+  ` + attributes + `
+}
+`
+	}
+	onHub := func(gated string) resource.TestCheckFunc {
+		return testAccCheckRepo(h, "model/alice/bert", fakeRepo{Type: "model", ID: "alice/bert", Gated: gated})
+	}
+	update := resource.ConfigPlanChecks{
+		PreApply: []plancheck.PlanCheck{
+			plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate),
+		},
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckReposDestroyed(h),
+		Steps: []resource.TestStep{
+			{
+				Config: config(`gated = "auto"`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "gated", "auto"),
+					onHub("auto"),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config:           config(`gated = "manual"`),
+				ConfigPlanChecks: update,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "gated", "manual"),
+					onHub("manual"),
+				),
+			},
+			{
+				// Someone opened the repository outside the configuration.
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.repos["model/alice/bert"].Gated = ""
+				},
+				Config:           config(`gated = "manual"`),
+				ConfigPlanChecks: update,
+				Check:            onHub("manual"),
+			},
+			{
+				Config:           config(""),
+				ConfigPlanChecks: update,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr(name, "gated"),
+					onHub(""),
+				),
+			},
+		},
+	})
+}
+
 func TestAccRepoResource_space(t *testing.T) {
 	h := newFakeHub(t)
 	const name = "huggingface_repo.test"
@@ -242,6 +308,8 @@ func TestAccRepoResource_invalid(t *testing.T) {
 		"unknown sdk": {`type = "space"
   name = "demo"
   sdk  = "streamlit"`, `Invalid Attribute Value Match`},
+		"unknown gating": {`name  = "bert"
+  gated = "true"`, `Invalid Attribute Value Match`},
 		"foreign namespace": {`namespace = "mallory"
   name      = "bert"`, `Unable to create the model mallory/bert`},
 	}
