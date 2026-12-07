@@ -6,6 +6,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"testing"
 
@@ -37,7 +38,7 @@ func testAccCheckContainer(h *fakeHub, id string, want *client.Container) resour
 			return fmt.Errorf("%s is on the hub: %+v", id, got)
 		case want != nil && got == nil:
 			return errors.New(id + " is not on the hub")
-		case want != nil && *got != *want:
+		case want != nil && !reflect.DeepEqual(got, want):
 			return fmt.Errorf("%s: got %+v, want %+v", id, got, want)
 		}
 		return nil

@@ -37,6 +37,7 @@ resource "huggingface_container" "runtime" {
 
 ### Optional
 
+- `cdn_regions` (Attributes Set) Regions of the cloud providers where the CDN of the Hub is warmed up with the content of the container. None by default. (see [below for nested schema](#nestedatt--cdn_regions))
 - `description` (String) Description of the container.
 - `namespace` (String) User or organization that owns the container. Defaults to the owner of the token. Changing it transfers the container.
 - `private` (Boolean) Whether the container is private. Defaults to `false`.
@@ -45,6 +46,14 @@ resource "huggingface_container" "runtime" {
 
 - `id` (String) Identifier of the container: `namespace/name`.
 - `url` (String) Address of the page of the container.
+
+<a id="nestedatt--cdn_regions"></a>
+### Nested Schema for `cdn_regions`
+
+Required:
+
+- `provider` (String) Cloud provider: `gcp` or `aws`.
+- `region` (String) Region of the cloud provider: `us` or `eu`.
 
 ## Import
 

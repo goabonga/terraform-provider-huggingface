@@ -6,6 +6,7 @@ package client
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"testing"
 )
 
@@ -44,7 +45,8 @@ func TestGetContainer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *got != (Container{ID: "alice/data", Private: true, Description: "Raw data"}) {
+	want := &Container{ID: "alice/data", Private: true, Description: "Raw data", CDNRegions: []CDNRegion{}}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v", got)
 	}
 	expectCall(t, calls, http.MethodGet, "/api/containers/alice/data", nil)
@@ -61,7 +63,9 @@ func TestUpdateContainer(t *testing.T) {
 	if err := c.UpdateContainer(context.Background(), container, ContainerSettings{}); err != nil {
 		t.Fatal(err)
 	}
-	expectCall(t, calls, http.MethodPut, "/api/containers/alice/data/settings", map[string]any{"private": false, "description": ""})
+	expectCall(t, calls, http.MethodPut, "/api/containers/alice/data/settings", map[string]any{
+		"private": false, "description": "", "cdnRegions": []any{},
+	})
 }
 
 // The Hub answers a move with a body that is not JSON.
