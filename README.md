@@ -53,8 +53,8 @@ environment variable. See [docs/index.md](docs/index.md).
   Hub, its visibility, its description and the regions its CDN is warmed up
   in.
 - [`huggingface_container`](docs/resources/container.md): a container
-  repository of the Hub, its visibility and its description; renamed and
-  transferred in place.
+  repository of the Hub, its visibility, its description and the regions
+  its CDN is warmed up in; renamed and transferred in place.
 - [`huggingface_scheduled_job`](docs/resources/scheduled_job.md): a job the
   Hub runs on a CRON schedule, from a Docker image or a Space.
 
