@@ -48,6 +48,9 @@ environment variable. See [docs/index.md](docs/index.md).
   repository.
 - [`huggingface_repo_tag`](docs/resources/repo_tag.md): a tag of a
   repository: a name for one of its revisions.
+- [`huggingface_repo_access_grant`](docs/resources/repo_access_grant.md):
+  the access of a user to a gated model or dataset, given without a request
+  of theirs.
 - [`huggingface_repo_file`](docs/resources/repo_file.md): a text file of a
   branch of a repository; every change of its content is a commit.
 -
