@@ -53,6 +53,9 @@ environment variable. See [docs/index.md](docs/index.md).
   Hub, its visibility and its description.
 - [`huggingface_scheduled_job`](docs/resources/scheduled_job.md): a job the
   Hub runs on a CRON schedule, from a Docker image or a Space.
+- [`huggingface_mcp_settings`](docs/resources/mcp_settings.md): the Spaces
+  the MCP server of the Hub offers as tools to the agents of the owner of
+  the token.
 
 ## Data sources
 
