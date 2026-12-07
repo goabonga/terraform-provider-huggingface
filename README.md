@@ -87,6 +87,10 @@ environment variable. See [docs/index.md](docs/index.md).
   the Hub that exists already.
 - [`huggingface_scheduled_job`](docs/data-sources/scheduled_job.md): a
   scheduled job of the Hub that exists already.
+-
+  [`huggingface_inference_endpoint`](docs/data-sources/inference_endpoint.md):
+  an inference endpoint that exists already, with its status and its
+  address.
 
 ## Development
 
