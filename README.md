@@ -54,6 +54,9 @@ environment variable. See [docs/index.md](docs/index.md).
   Hub, its visibility and its description.
 - [`huggingface_scheduled_job`](docs/resources/scheduled_job.md): a job the
   Hub runs on a CRON schedule, from a Docker image or a Space.
+- [`huggingface_inference_endpoint`](docs/resources/inference_endpoint.md):
+  a model deployed on dedicated hardware by Inference Endpoints, with its
+  container, its hardware and its replicas.
 
 ## Data sources
 
