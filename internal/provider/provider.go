@@ -135,6 +135,7 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 		NewSpaceHardwareResource,
 		NewSpaceSecretResource,
 		NewSpaceVariableResource,
+		NewSpaceVolumesResource,
 		NewWebhookResource,
 	}
 }
