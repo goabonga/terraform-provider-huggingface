@@ -76,6 +76,7 @@ resource "huggingface_repo" "test" {
 					resource.TestCheckResourceAttr(name, "namespace", "alice"),
 					resource.TestCheckResourceAttr(name, "name", "bert"),
 					resource.TestCheckResourceAttr(name, "private", "false"),
+					resource.TestCheckResourceAttr(name, "visibility", "public"),
 					resource.TestCheckNoResourceAttr(name, "sdk"),
 					resource.TestCheckResourceAttr(name, "repo_id", "alice/bert"),
 					resource.TestCheckResourceAttr(name, "url", h.URL+"/alice/bert"),
@@ -102,6 +103,7 @@ resource "huggingface_repo" "test" {
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "private", "true"),
+					resource.TestCheckResourceAttr(name, "visibility", "private"),
 					testAccCheckRepo(h, "model/alice/bert", fakeRepo{Type: "model", ID: "alice/bert", Private: true}),
 				),
 			},
@@ -145,6 +147,98 @@ resource "huggingface_repo" "test" {
 					resource.TestCheckResourceAttr(name, "url", h.URL+"/datasets/acme/roberta"),
 					testAccCheckRepo(h, "dataset/acme/roberta", fakeRepo{Type: "dataset", ID: "acme/roberta", Private: true}),
 				),
+			},
+		},
+	})
+}
+
+// private and visibility are two ways to say who sees a repository.
+func TestAccRepoResource_visibility(t *testing.T) {
+	h := newFakeHub(t)
+	const name = "huggingface_repo.test"
+	config := func(attributes string) string {
+		return h.providerConfig() + `
+resource "huggingface_repo" "test" {
+  type = "space"
+  name = "demo"
+  sdk  = "docker"
+  ` + attributes + `
+}
+`
+	}
+	check := func(private bool, visibility string) resource.TestCheckFunc {
+		value := "false"
+		if private {
+			value = "true"
+		}
+		return resource.ComposeAggregateTestCheckFunc(
+			resource.TestCheckResourceAttr(name, "private", value),
+			resource.TestCheckResourceAttr(name, "visibility", visibility),
+			testAccCheckRepo(h, "space/alice/demo", fakeRepo{
+				Type: "space", ID: "alice/demo", SDK: "docker", Private: private, Protected: visibility == "protected",
+			}),
+		)
+	}
+	update := resource.ConfigPlanChecks{
+		PreApply: []plancheck.PlanCheck{
+			plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate),
+		},
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckReposDestroyed(h),
+		Steps: []resource.TestStep{
+			{
+				Config: config(`visibility = "protected"`),
+				Check:  check(true, "protected"),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				// private is the private visibility: the Space is not protected any more.
+				Config:           config(`private = true`),
+				ConfigPlanChecks: update,
+				Check:            check(true, "private"),
+			},
+			{
+				// The same thing said with visibility changes nothing.
+				Config: config(`visibility = "private"`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(name, plancheck.ResourceActionNoop),
+					},
+				},
+				Check: check(true, "private"),
+			},
+			{
+				// Someone protected the Space outside the configuration.
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.repos["space/alice/demo"].Protected = true
+				},
+				Config:           config(`visibility = "private"`),
+				ConfigPlanChecks: update,
+				Check:            check(true, "private"),
+			},
+			{
+				Config:           config(`visibility = "public"`),
+				ConfigPlanChecks: update,
+				Check:            check(false, "public"),
+			},
+			{
+				Config:           config(`visibility = "protected"`),
+				ConfigPlanChecks: update,
+				Check:            check(true, "protected"),
+			},
+			{
+				// A repository is public unless the configuration says otherwise.
+				Config:           config(""),
+				ConfigPlanChecks: update,
+				Check:            check(false, "public"),
 			},
 		},
 	})
@@ -310,6 +404,13 @@ func TestAccRepoResource_invalid(t *testing.T) {
   sdk  = "streamlit"`, `Invalid Attribute Value Match`},
 		"unknown gating": {`name  = "bert"
   gated = "true"`, `Invalid Attribute Value Match`},
+		"protected model": {`name       = "bert"
+  visibility = "protected"`, `Unexpected visibility`},
+		"private and visibility": {`name       = "bert"
+  private    = true
+  visibility = "private"`, `Invalid Attribute Combination`},
+		"unknown visibility": {`name       = "bert"
+  visibility = "hidden"`, `Invalid Attribute Value Match`},
 		"foreign namespace": {`namespace = "mallory"
   name      = "bert"`, `Unable to create the model mallory/bert`},
 	}
