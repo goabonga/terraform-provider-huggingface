@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func serve(t *testing.T, handler http.HandlerFunc) *Client {
@@ -27,6 +28,18 @@ func TestNewRejectsBadEndpoints(t *testing.T) {
 		if _, err := New(endpoint, "", ""); err == nil {
 			t.Errorf("New(%q): no error", endpoint)
 		}
+	}
+}
+
+// The Hub is given more time than it takes to create a repository on a
+// slow day: a call given up before the answer leaves an orphan.
+func TestNewGivesTheHubTime(t *testing.T) {
+	c, err := New(DefaultEndpoint, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.http.Timeout < time.Minute {
+		t.Errorf("timeout: got %s, want at least a minute", c.http.Timeout)
 	}
 }
 
