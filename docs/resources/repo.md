@@ -32,6 +32,13 @@ resource "huggingface_repo" "gated" {
   gated = "manual"
 }
 
+# A dataset nobody opens a discussion or a pull request on.
+resource "huggingface_repo" "closed" {
+  type                 = "dataset"
+  name                 = "my-closed-dataset"
+  discussions_disabled = true
+}
+
 # A Space needs an SDK.
 resource "huggingface_repo" "space" {
   type = "space"
@@ -49,6 +56,7 @@ resource "huggingface_repo" "space" {
 
 ### Optional
 
+- `discussions_disabled` (Boolean) Whether the discussions and the pull requests of the repository are disabled. Defaults to `false`.
 - `gated` (String) How the access to the repository is gated: its users ask for it and get it at once (`auto`) or when an owner accepts (`manual`). Not gated when unset.
 - `namespace` (String) User or organization that owns the repository. Defaults to the owner of the token. Changing it transfers the repository.
 - `private` (Boolean) Whether the repository is private. Defaults to `false`.

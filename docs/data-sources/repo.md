@@ -45,6 +45,7 @@ output "space_url" {
 
 ### Read-Only
 
+- `discussions_disabled` (Boolean) Whether the discussions and the pull requests of the repository are disabled.
 - `gated` (String) How the access to the repository is gated: its users ask for it and get it at once (`auto`) or when an owner accepts (`manual`). Null when it is not gated.
 - `id` (String) Identifier of the repository as a resource: `type/namespace/name`.
 - `private` (Boolean) Whether the repository is private.

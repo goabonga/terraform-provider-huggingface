@@ -18,6 +18,8 @@ resource "huggingface_repo" "dataset" {
   name    = var.name
   private = true
   gated   = "manual"
+
+  discussions_disabled = true
 }
 
 data "huggingface_repo" "dataset" {
@@ -46,6 +48,14 @@ output "private" {
 
 output "gated" {
   value = data.huggingface_repo.dataset.gated
+}
+
+output "discussions_disabled" {
+  value = data.huggingface_repo.dataset.discussions_disabled
+}
+
+output "gpt2_discussions_disabled" {
+  value = data.huggingface_repo.gpt2.discussions_disabled
 }
 
 output "gpt2_id" {

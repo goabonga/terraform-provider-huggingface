@@ -22,10 +22,16 @@ variable "gated" {
   default = null
 }
 
+variable "discussions_disabled" {
+  type    = bool
+  default = false
+}
+
 resource "huggingface_repo" "model" {
-  name    = var.name
-  private = var.private
-  gated   = var.gated
+  name                 = var.name
+  private              = var.private
+  gated                = var.gated
+  discussions_disabled = var.discussions_disabled
 }
 
 output "id" {
@@ -46,4 +52,8 @@ output "private" {
 
 output "gated" {
   value = huggingface_repo.model.gated
+}
+
+output "discussions_disabled" {
+  value = huggingface_repo.model.discussions_disabled
 }
