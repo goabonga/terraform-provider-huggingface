@@ -10,9 +10,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -104,6 +106,13 @@ func terraformApply(t *testing.T, opts *terraform.Options) {
 func output(t *testing.T, opts *terraform.Options, name string) string {
 	t.Helper()
 	return terraform.OutputContext(t, t.Context(), opts, name)
+}
+
+// outputNames lists the outputs of the configuration that have a value.
+func outputNames(t *testing.T, opts *terraform.Options) []string {
+	t.Helper()
+	all := terraform.OutputAllContext(t, t.Context(), opts)
+	return slices.Collect(maps.Keys(all))
 }
 
 // expectNoChange fails when a plan of the configuration has changes.
