@@ -24,8 +24,8 @@ environment variable. See [docs/index.md](docs/index.md).
 
 ## Resources
 
-- [`huggingface_repo`](docs/resources/repo.md): a model, a dataset or a
-  Space, with its visibility; renamed and transferred in place.
+- [`huggingface_repo`](docs/resources/repo.md): a model, a dataset, a
+  Space or a kernel, with its visibility; renamed and transferred in place.
 - [`huggingface_space_variable`](docs/resources/space_variable.md): a
   public environment variable of a Space.
 - [`huggingface_space_secret`](docs/resources/space_secret.md): a secret
@@ -58,8 +58,8 @@ environment variable. See [docs/index.md](docs/index.md).
 
 - [`huggingface_whoami`](docs/data-sources/whoami.md): the owner of the
   access token, its organizations and the role of the token.
-- [`huggingface_repo`](docs/data-sources/repo.md): a model, a dataset or a
-  Space that exists already.
+- [`huggingface_repo`](docs/data-sources/repo.md): a model, a dataset, a
+  Space or a kernel that exists already.
 - [`huggingface_space_variable`](docs/data-sources/space_variable.md): a
   variable of a Space that exists already.
 - [`huggingface_space_hardware`](docs/data-sources/space_hardware.md): the
