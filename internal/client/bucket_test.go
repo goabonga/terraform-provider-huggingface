@@ -6,6 +6,7 @@ package client
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"testing"
 )
 
@@ -44,7 +45,8 @@ func TestGetBucket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *got != (Bucket{ID: "alice/data", Private: true, Description: "Raw data"}) {
+	want := &Bucket{ID: "alice/data", Private: true, Description: "Raw data", CDNRegions: []CDNRegion{}}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v", got)
 	}
 	expectCall(t, calls, http.MethodGet, "/api/buckets/alice/data", nil)
@@ -61,7 +63,9 @@ func TestUpdateBucket(t *testing.T) {
 	if err := c.UpdateBucket(context.Background(), bucket, BucketSettings{}); err != nil {
 		t.Fatal(err)
 	}
-	expectCall(t, calls, http.MethodPut, "/api/buckets/alice/data/settings", map[string]any{"private": false, "description": ""})
+	expectCall(t, calls, http.MethodPut, "/api/buckets/alice/data/settings", map[string]any{
+		"private": false, "description": "", "cdnRegions": []any{},
+	})
 }
 
 // The Hub answers a deletion without a body.
@@ -71,4 +75,36 @@ func TestDeleteBucket(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectCall(t, calls, http.MethodDelete, "/api/buckets/alice/data", nil)
+}
+
+// The regions are named cdn at the creation and cdnRegions afterwards.
+func TestBucketCDNRegions(t *testing.T) {
+	regions := []CDNRegion{{Provider: "aws", Region: "eu"}, {Provider: "gcp", Region: "us"}}
+	sent := []any{
+		map[string]any{"provider": "aws", "region": "eu"},
+		map[string]any{"provider": "gcp", "region": "us"},
+	}
+	c, calls := record(t, http.StatusOK, `{}`)
+	if err := c.CreateBucket(context.Background(), bucket, BucketSettings{CDNRegions: regions}); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPost, "/api/buckets/alice/data", map[string]any{"private": false, "cdn": sent})
+
+	c, calls = record(t, http.StatusOK, `{}`)
+	if err := c.UpdateBucket(context.Background(), bucket, BucketSettings{CDNRegions: regions}); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPut, "/api/buckets/alice/data/settings", map[string]any{
+		"private": false, "description": "", "cdnRegions": sent,
+	})
+
+	c, _ = record(t, http.StatusOK, `{"id": "alice/data", "cdnRegions": [
+		{"provider": "aws", "region": "eu"}, {"provider": "gcp", "region": "us"}]}`)
+	got, err := c.GetBucket(context.Background(), bucket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.CDNRegions, regions) {
+		t.Errorf("got %+v", got.CDNRegions)
+	}
 }

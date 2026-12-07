@@ -50,10 +50,11 @@ environment variable. See [docs/index.md](docs/index.md).
   an OIDC issuer, such as GitHub Actions, whose tokens are exchanged for a
   short-lived token of a repository.
 - [`huggingface_bucket`](docs/resources/bucket.md): a storage bucket of the
-  Hub, its visibility and its description.
+  Hub, its visibility, its description and the regions its CDN is warmed up
+  in.
 - [`huggingface_container`](docs/resources/container.md): a container
-  repository of the Hub, its visibility and its description; renamed and
-  transferred in place.
+  repository of the Hub, its visibility, its description and the regions
+  its CDN is warmed up in; renamed and transferred in place.
 - [`huggingface_scheduled_job`](docs/resources/scheduled_job.md): a job the
   Hub runs on a CRON schedule, from a Docker image or a Space.
 

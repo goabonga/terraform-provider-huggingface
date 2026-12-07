@@ -13,5 +13,6 @@ func TestE2EBucketDataSource(t *testing.T) {
 		"same_url":    "true",
 		"private":     "true",
 		"description": "Made by an end-to-end test",
+		"cdn_regions": "aws/eu",
 	})
 }

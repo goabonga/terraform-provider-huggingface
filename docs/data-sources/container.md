@@ -33,7 +33,16 @@ output "runtime_url" {
 
 ### Read-Only
 
+- `cdn_regions` (Attributes Set) Regions of the cloud providers where the CDN of the Hub is warmed up with the content of the container, when it has some. (see [below for nested schema](#nestedatt--cdn_regions))
 - `description` (String) Description of the container, when it has one.
 - `id` (String) Identifier of the container: `namespace/name`.
 - `private` (Boolean) Whether the container is private.
 - `url` (String) Address of the page of the container.
+
+<a id="nestedatt--cdn_regions"></a>
+### Nested Schema for `cdn_regions`
+
+Read-Only:
+
+- `provider` (String) Cloud provider: `gcp` or `aws`.
+- `region` (String) Region of the cloud provider: `us` or `eu`.
