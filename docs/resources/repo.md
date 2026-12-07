@@ -51,9 +51,10 @@ resource "huggingface_repo" "space" {
 
 - `gated` (String) How the access to the repository is gated: its users ask for it and get it at once (`auto`) or when an owner accepts (`manual`). Not gated when unset.
 - `namespace` (String) User or organization that owns the repository. Defaults to the owner of the token. Changing it transfers the repository.
-- `private` (Boolean) Whether the repository is private. Defaults to `false`.
+- `private` (Boolean) Whether the repository is private: `true` is the `private` visibility and `false` the `public` one. Use `visibility` instead for a protected Space; both cannot be set. Defaults to `false`, and reads `true` for a protected Space.
 - `sdk` (String) SDK of a Space: `gradio`, `docker` or `static`. Required for a Space, not allowed otherwise. Changing it replaces the Space.
 - `type` (String) Kind of repository: `model`, `dataset` or `space`. Defaults to `model`. Changing it replaces the repository.
+- `visibility` (String) Who sees the repository: `public`, `private` or, for a Space, `protected`: everyone uses the Space while its files stay private. Cannot be set along with `private`. Defaults to `public`.
 
 ### Read-Only
 

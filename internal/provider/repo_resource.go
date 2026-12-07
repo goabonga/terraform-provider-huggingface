@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/boolvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -41,15 +41,16 @@ type repoResource struct {
 
 // repoModel is the state of the resource.
 type repoModel struct {
-	ID        types.String `tfsdk:"id"`
-	Type      types.String `tfsdk:"type"`
-	Namespace types.String `tfsdk:"namespace"`
-	Name      types.String `tfsdk:"name"`
-	Private   types.Bool   `tfsdk:"private"`
-	SDK       types.String `tfsdk:"sdk"`
-	Gated     types.String `tfsdk:"gated"`
-	RepoID    types.String `tfsdk:"repo_id"`
-	URL       types.String `tfsdk:"url"`
+	ID         types.String `tfsdk:"id"`
+	Type       types.String `tfsdk:"type"`
+	Namespace  types.String `tfsdk:"namespace"`
+	Name       types.String `tfsdk:"name"`
+	Private    types.Bool   `tfsdk:"private"`
+	Visibility types.String `tfsdk:"visibility"`
+	SDK        types.String `tfsdk:"sdk"`
+	Gated      types.String `tfsdk:"gated"`
+	RepoID     types.String `tfsdk:"repo_id"`
+	URL        types.String `tfsdk:"url"`
 }
 
 // ref names the repository of the model.
@@ -152,10 +153,24 @@ func (r *repoResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				},
 			},
 			"private": schema.BoolAttribute{
-				Description: "Whether the repository is private. Defaults to `false`.",
-				Optional:    true,
-				Computed:    true,
-				Default:     booldefault.StaticBool(false),
+				Description: "Whether the repository is private: `true` is the `private` visibility and " +
+					"`false` the `public` one. Use `visibility` instead for a protected Space; both cannot " +
+					"be set. Defaults to `false`, and reads `true` for a protected Space.",
+				Optional: true,
+				Computed: true,
+				Validators: []validator.Bool{
+					boolvalidator.ConflictsWith(path.MatchRoot("visibility")),
+				},
+			},
+			"visibility": schema.StringAttribute{
+				Description: "Who sees the repository: `public`, `private` or, for a Space, `protected`: " +
+					"everyone uses the Space while its files stay private. Cannot be set along with " +
+					"`private`. Defaults to `public`.",
+				Optional: true,
+				Computed: true,
+				Validators: []validator.String{
+					stringvalidator.OneOf(client.RepoVisibilities...),
+				},
 			},
 			"sdk": schema.StringAttribute{
 				Description: "SDK of a Space: `gradio`, `docker` or `static`. Required for a Space, " +
@@ -192,7 +207,8 @@ func (r *repoResource) Configure(_ context.Context, req resource.ConfigureReques
 	r.client = hubClient(req.ProviderData, &resp.Diagnostics)
 }
 
-// ValidateConfig ties the SDK to the kind of repository.
+// ValidateConfig ties the SDK and the protected visibility to the kind of
+// repository.
 func (r *repoResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var config repoModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
@@ -211,24 +227,46 @@ func (r *repoResource) ValidateConfig(ctx context.Context, req resource.Validate
 		resp.Diagnostics.AddAttributeError(path.Root("sdk"), "Unexpected SDK",
 			"Only a Space has an SDK: remove sdk or set type to space.")
 	}
+	if kind != client.RepoTypeSpace && config.Visibility.ValueString() == client.RepoVisibilityProtected {
+		resp.Diagnostics.AddAttributeError(path.Root("visibility"), "Unexpected visibility",
+			"Only a Space can be protected: set visibility to public or private, or type to space.")
+	}
 }
 
-// ModifyPlan shows the identifiers that derive from the name of the
-// repository as soon as it is known.
+// ModifyPlan makes private and visibility say the same thing, whichever
+// the configuration sets, and shows the identifiers that derive from the
+// name of the repository as soon as it is known.
 func (r *repoResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() || r.client == nil {
 		return
 	}
-	var plan repoModel
+	var plan, config repoModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if plan.Type.IsUnknown() || plan.Namespace.IsUnknown() || plan.Name.IsUnknown() {
-		return
+	plan.Private, plan.Visibility = plannedVisibility(config.Private, config.Visibility)
+	if !plan.Type.IsUnknown() && !plan.Namespace.IsUnknown() && !plan.Name.IsUnknown() {
+		plan.setRef(r.client, plan.ref())
 	}
-	plan.setRef(r.client, plan.ref())
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
+}
+
+// plannedVisibility is what private and visibility are planned to be from
+// the one the configuration sets: a repository is public unless it says
+// otherwise, and private means exactly the private visibility.
+func plannedVisibility(private types.Bool, visibility types.String) (types.Bool, types.String) {
+	switch {
+	case private.IsUnknown() || visibility.IsUnknown():
+		return types.BoolUnknown(), types.StringUnknown()
+	case !visibility.IsNull():
+		return types.BoolValue(visibility.ValueString() != client.RepoVisibilityPublic), visibility
+	case private.ValueBool():
+		return types.BoolValue(true), types.StringValue(client.RepoVisibilityPrivate)
+	default:
+		return types.BoolValue(false), types.StringValue(client.RepoVisibilityPublic)
+	}
 }
 
 func (r *repoResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -256,8 +294,18 @@ func (r *repoResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 	plan.setRef(r.client, ref)
 	// The repository exists: the state keeps it, whatever happens next.
-	gated := plan.Gated
+	gated, visibility := plan.Gated, plan.Visibility
 	plan.Gated = types.StringNull()
+	if visibility.ValueString() == client.RepoVisibilityProtected {
+		// A protected Space is created private: it is never public.
+		plan.Visibility = types.StringValue(client.RepoVisibilityPrivate)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		if err := r.client.SetRepoVisibility(ctx, ref, client.RepoVisibilityProtected); err != nil {
+			addHubError(&resp.Diagnostics, "Unable to protect the "+ref.Type+" "+ref.ID(), err)
+			return
+		}
+		plan.Visibility = visibility
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	if gated.IsNull() {
 		return
@@ -292,6 +340,7 @@ func (r *repoResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 	state.setRef(r.client, ref)
 	state.Private = types.BoolValue(repo.Private)
+	state.Visibility = types.StringValue(repo.Visibility)
 	state.Gated = gatedValue(repo.Gated)
 	state.SDK = types.StringNull()
 	if ref.Type == client.RepoTypeSpace {
@@ -318,8 +367,8 @@ func (r *repoResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		state.setRef(r.client, to)
 		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	}
-	if !plan.Private.Equal(state.Private) {
-		if err := r.client.SetRepoPrivate(ctx, to, plan.Private.ValueBool()); err != nil {
+	if !plan.Visibility.Equal(state.Visibility) {
+		if err := r.client.SetRepoVisibility(ctx, to, plan.Visibility.ValueString()); err != nil {
 			addHubError(&resp.Diagnostics, "Unable to change the visibility of the "+to.Type+" "+to.ID(), err)
 			return
 		}
@@ -355,6 +404,7 @@ func (r *repoResource) ImportState(ctx context.Context, req resource.ImportState
 	var state repoModel
 	state.setRef(r.client, ref)
 	state.Private = types.BoolNull()
+	state.Visibility = types.StringNull()
 	state.SDK = types.StringNull()
 	state.Gated = types.StringNull()
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)

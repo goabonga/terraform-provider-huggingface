@@ -109,7 +109,7 @@ func TestGetRepo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *repo != (Repo{ID: "alice/demo", Private: true, SDK: "gradio"}) {
+	if *repo != (Repo{ID: "alice/demo", Private: true, Visibility: RepoVisibilityPrivate, SDK: "gradio"}) {
 		t.Errorf("got %+v", repo)
 	}
 	expectCall(t, calls, http.MethodGet, "/api/spaces/alice/demo", nil)
@@ -133,12 +133,12 @@ func TestGetRepoWithoutID(t *testing.T) {
 	}
 }
 
-func TestSetRepoPrivate(t *testing.T) {
-	c, calls := record(t, http.StatusOK, `{"private": false}`)
-	if err := c.SetRepoPrivate(context.Background(), space, false); err != nil {
+func TestSetRepoVisibility(t *testing.T) {
+	c, calls := record(t, http.StatusOK, `{"visibility": "protected"}`)
+	if err := c.SetRepoVisibility(context.Background(), space, RepoVisibilityProtected); err != nil {
 		t.Fatal(err)
 	}
-	expectCall(t, calls, http.MethodPut, "/api/spaces/alice/demo/settings", map[string]any{"private": false})
+	expectCall(t, calls, http.MethodPut, "/api/spaces/alice/demo/settings", map[string]any{"visibility": "protected"})
 }
 
 func TestGetRepoGated(t *testing.T) {

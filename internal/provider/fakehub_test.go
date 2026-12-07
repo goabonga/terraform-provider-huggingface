@@ -66,7 +66,9 @@ type fakeRepo struct {
 	Type    string
 	ID      string
 	Private bool
-	SDK     string
+	// Protected is a private Space everyone uses.
+	Protected bool
+	SDK       string
 	// Gated is how the access is gated: auto, manual, or empty.
 	Gated string
 	// Domain is the custom domain of a Space, or empty.
@@ -264,6 +266,14 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 			answer["gated"] = repo.Gated
 		}
 		if repo.Type == "space" {
+			// The Hub only gives the visibility of a Space.
+			answer["visibility"] = "public"
+			switch {
+			case repo.Protected:
+				answer["visibility"] = "protected"
+			case repo.Private:
+				answer["visibility"] = "private"
+			}
 			answer["sdk"] = repo.SDK
 			hardware, sleep := "cpu-basic", any(nil)
 			if repo.Hardware == "" {
@@ -291,7 +301,14 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(answer)
 	case "PUT settings":
 		if private, ok := body["private"].(bool); ok {
-			repo.Private = private
+			repo.Private, repo.Protected = private, false
+		}
+		if visibility, ok := body["visibility"].(string); ok {
+			if visibility == "protected" && repo.Type != "space" {
+				h.fail(w, http.StatusBadRequest, "visibility=protected is only supported for Spaces")
+				return
+			}
+			repo.Private, repo.Protected = visibility != "public", visibility == "protected"
 		}
 		switch gated := body["gated"].(type) {
 		case nil:

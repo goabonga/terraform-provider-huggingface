@@ -53,12 +53,26 @@ type Repo struct {
 	// ID is namespace/name: it tells when the repository was renamed.
 	ID      string `json:"id"`
 	Private bool   `json:"private"`
+	// Visibility is who sees the repository: RepoVisibilityPublic,
+	// RepoVisibilityPrivate or, for a Space, RepoVisibilityProtected.
+	Visibility string `json:"visibility"`
 	// SDK is only set for a Space.
 	SDK string `json:"sdk"`
 	// Gated is how the access to the repository is granted: RepoGatedAuto,
 	// RepoGatedManual, or empty when everyone who sees it has access.
 	Gated Gated `json:"gated"`
 }
+
+// Who sees a repository. A protected Space is one everyone uses while its
+// files stay private.
+const (
+	RepoVisibilityPublic    = "public"
+	RepoVisibilityPrivate   = "private"
+	RepoVisibilityProtected = "protected"
+)
+
+// RepoVisibilities lists who may see a repository.
+var RepoVisibilities = []string{RepoVisibilityPublic, RepoVisibilityPrivate, RepoVisibilityProtected}
 
 // How the requests for access to a gated repository are answered.
 const (
@@ -131,12 +145,20 @@ func (c *Client) GetRepo(ctx context.Context, ref RepoRef) (*Repo, error) {
 	if repo.ID == "" {
 		return nil, fmt.Errorf("hub: GET %s: no repository id in the response", ref.apiPath())
 	}
+	// The Hub only gives the visibility of a Space.
+	if repo.Visibility == "" {
+		repo.Visibility = RepoVisibilityPublic
+		if repo.Private {
+			repo.Visibility = RepoVisibilityPrivate
+		}
+	}
 	return &repo, nil
 }
 
-// SetRepoPrivate makes a repository private or public.
-func (c *Client) SetRepoPrivate(ctx context.Context, ref RepoRef, private bool) error {
-	return c.do(ctx, http.MethodPut, ref.apiPath()+"/settings", map[string]bool{"private": private}, nil)
+// SetRepoVisibility changes who sees a repository. Only a Space can be
+// protected.
+func (c *Client) SetRepoVisibility(ctx context.Context, ref RepoRef, visibility string) error {
+	return c.do(ctx, http.MethodPut, ref.apiPath()+"/settings", map[string]string{"visibility": visibility}, nil)
 }
 
 // SetRepoGated gates the access to a repository: its users ask for it and
