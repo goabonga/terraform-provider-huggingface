@@ -47,3 +47,7 @@ output "private" {
 output "gated" {
   value = huggingface_repo.model.gated
 }
+
+output "visibility" {
+  value = huggingface_repo.model.visibility
+}
