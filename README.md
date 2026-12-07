@@ -138,6 +138,7 @@ TestE2EWhoamiDataSource ./...` in `e2e/`.
 | --- | --- |
 | `HF_TOKEN` | Access token with the write role, of the account the tests work in. Required. |
 | `TF` | Path of the CLI: `make e2e TF=/path/to/terraform`. |
+| `HF_E2E_INFERENCE_ENDPOINT` | Set it to `1` to run the tests that create an inference endpoint, which is billed. They are skipped without it. |
 
 They work in the namespace of the token and delete what they create:
 
@@ -148,7 +149,15 @@ They work in the namespace of the token and delete what they create:
 - webhooks that send to `https://example.com/tf-e2e`;
 - private collections named `tf-e2e-*`;
 - private buckets named `tf-e2e-*`;
-- a scheduled job on `cpu-basic` that never runs: it is suspended.
+- a scheduled job on `cpu-basic` that never runs: it is suspended;
+- with `HF_E2E_INFERENCE_ENDPOINT` only, inference endpoints named
+  `tf-e2e-*`, the one thing here that is billed: every minute a replica
+  runs. They serve a tiny model on the smallest CPU (`intel-spr` `x1`,
+  $0.033 an hour at the time of writing) and scale to zero, and a test
+  keeps one for the few minutes it takes to start: a few cents at most.
+  The namespace of the token needs a payment method. A test that is
+  interrupted leaves its endpoint: delete it on the page of Inference
+  Endpoints.
 
 ## Code quality
 
