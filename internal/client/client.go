@@ -23,6 +23,11 @@ const DefaultEndpoint = "https://huggingface.co"
 // maxBody bounds what is read of a response.
 const maxBody = 1 << 20
 
+// requestTimeout bounds one call. The Hub sometimes takes more than half a
+// minute to create or to change a repository, and still does it: a call
+// given up earlier leaves on the Hub something the state knows nothing of.
+const requestTimeout = 2 * time.Minute
+
 // ErrNoToken is returned by the calls that need a token when the client has
 // none.
 var ErrNoToken = errors.New("no access token")
@@ -62,7 +67,7 @@ func New(endpoint, token, userAgent string) (*Client, error) {
 		endpoint:  strings.TrimRight(endpoint, "/"),
 		token:     token,
 		userAgent: userAgent,
-		http:      &http.Client{Timeout: 30 * time.Second},
+		http:      &http.Client{Timeout: requestTimeout},
 	}, nil
 }
 
