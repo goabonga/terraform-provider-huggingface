@@ -88,3 +88,35 @@ func TestDeleteContainer(t *testing.T) {
 	}
 	expectCall(t, calls, http.MethodDelete, "/api/containers/alice/data", nil)
 }
+
+// The regions are named cdn at the creation and cdnRegions afterwards.
+func TestContainerCDNRegions(t *testing.T) {
+	regions := []CDNRegion{{Provider: "aws", Region: "eu"}, {Provider: "gcp", Region: "us"}}
+	sent := []any{
+		map[string]any{"provider": "aws", "region": "eu"},
+		map[string]any{"provider": "gcp", "region": "us"},
+	}
+	c, calls := record(t, http.StatusOK, `{}`)
+	if err := c.CreateContainer(context.Background(), container, ContainerSettings{CDNRegions: regions}); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPost, "/api/containers/alice/data", map[string]any{"private": false, "cdn": sent})
+
+	c, calls = record(t, http.StatusOK, `{}`)
+	if err := c.UpdateContainer(context.Background(), container, ContainerSettings{CDNRegions: regions}); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPut, "/api/containers/alice/data/settings", map[string]any{
+		"private": false, "description": "", "cdnRegions": sent,
+	})
+
+	c, _ = record(t, http.StatusOK, `{"id": "alice/data", "cdnRegions": [
+		{"provider": "aws", "region": "eu"}, {"provider": "gcp", "region": "us"}]}`)
+	got, err := c.GetContainer(context.Background(), container)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.CDNRegions, regions) {
+		t.Errorf("got %+v", got.CDNRegions)
+	}
+}
