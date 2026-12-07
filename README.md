@@ -18,6 +18,7 @@ provider "huggingface" {
 | --- | --- | --- |
 | `token` | `HF_TOKEN` | Access token of the Hugging Face Hub. |
 | `endpoint` | `HF_ENDPOINT` | Address of the Hub; `https://huggingface.co` by default. |
+| `inference_endpoints_endpoint` | `HF_INFERENCE_ENDPOINTS_ENDPOINT` | Address of the Inference Endpoints API; `https://api.endpoints.huggingface.cloud` by default. |
 
 An attribute left out of the configuration takes the value of its
 environment variable. See [docs/index.md](docs/index.md).
