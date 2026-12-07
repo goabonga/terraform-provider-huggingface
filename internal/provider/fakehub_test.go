@@ -48,6 +48,8 @@ type fakeHub struct {
 	publishers map[string][]client.TrustedPublisher
 	// buckets holds the buckets, by namespace/name.
 	buckets map[string]client.Bucket
+	// containers holds the container repositories, by namespace/name.
+	containers map[string]client.Container
 	// jobs holds the scheduled jobs, deleted ones included.
 	jobs []*fakeJob
 }
@@ -82,7 +84,7 @@ func newFakeHub(t *testing.T) *fakeHub {
 	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{},
 		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{},
 		files: map[string]map[string]string{}, publishers: map[string][]client.TrustedPublisher{},
-		buckets: map[string]client.Bucket{}}
+		buckets: map[string]client.Bucket{}, containers: map[string]client.Container{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serveOneCommit))
 	t.Cleanup(h.Close)
 	return h
@@ -195,6 +197,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"name": namespace + "/" + text("name")})
 		return
 	case "POST /api/repos/move":
+		if text("type") == "container" {
+			h.moveContainer(w, text("fromRepo"), text("toRepo"))
+			return
+		}
 		from, to := text("type")+"/"+text("fromRepo"), text("type")+"/"+text("toRepo")
 		repo, exists := h.repos[from]
 		if !exists {
@@ -219,7 +225,7 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.serveFile(w, r) || h.serveBuckets(w, r, raw) || h.serveJobs(w, r, raw) {
+	if h.serveFile(w, r) || h.serveBuckets(w, r, raw) || h.serveContainers(w, r, raw) || h.serveJobs(w, r, raw) {
 		return
 	}
 
