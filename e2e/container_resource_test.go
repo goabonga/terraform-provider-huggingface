@@ -38,7 +38,12 @@ func TestE2EContainerResource(t *testing.T) {
 	}
 	applyInPlace(t, opts)
 	expectOutputs(t, opts, map[string]string{"cdn_regions": "aws/eu,gcp/us"})
+
+	// They stay when the configuration stops managing them.
 	delete(opts.Vars, "cdn_regions")
+	expectNoChange(t, opts)
+
+	opts.Vars["cdn_regions"] = []map[string]string{}
 	applyInPlace(t, opts)
 	expectOutputs(t, opts, map[string]string{"cdn_regions": "none"})
 

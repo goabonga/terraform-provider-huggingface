@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -32,10 +33,10 @@ func TestParseBucketID(t *testing.T) {
 
 // No region is no attribute; the regions come back as they went.
 func TestCDNRegionsValue(t *testing.T) {
-	if got := cdnRegionsValue(nil); !got.IsNull() {
+	if got := cdnRegionsValue(nil); got.IsNull() || len(got.Elements()) != 0 {
 		t.Errorf("no region: got %s", got)
 	}
-	if got := cdnRegionsValue([]client.CDNRegion{}); !got.IsNull() {
+	if got := cdnRegionsValue([]client.CDNRegion{}); got.IsNull() || len(got.Elements()) != 0 {
 		t.Errorf("empty list: got %s", got)
 	}
 	regions := []client.CDNRegion{{Provider: "aws", Region: "eu"}, {Provider: "gcp", Region: "us"}}
@@ -44,8 +45,13 @@ func TestCDNRegionsValue(t *testing.T) {
 	if diags.HasError() || !reflect.DeepEqual(got, regions) {
 		t.Errorf("got %+v %v", got, diags)
 	}
-	if got := cdnRegions(context.Background(), cdnRegionsValue(nil), &diags); len(got) != 0 || diags.HasError() {
+	if got := cdnRegions(context.Background(), cdnRegionsValue(nil), &diags); got == nil || len(got) != 0 || diags.HasError() {
 		t.Errorf("no region: got %+v %v", got, diags)
+	}
+	for _, unset := range []types.Set{types.SetNull(cdnRegionType), types.SetUnknown(cdnRegionType)} {
+		if got := cdnRegions(context.Background(), unset, &diags); got != nil || diags.HasError() {
+			t.Errorf("%s: got %+v %v", unset, got, diags)
+		}
 	}
 }
 
@@ -236,11 +242,30 @@ func TestAccBucketResource_cdnRegions(t *testing.T) {
 				}),
 			},
 			{
-				// Without the attribute, the regions of the bucket are removed.
+				// Chosen on the Hub: they stay without the attribute, even when
+				// something else changes.
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.buckets["alice/data"] = client.Bucket{ID: "alice/data", CDNRegions: []client.CDNRegion{awsEU}}
+				},
 				Config:           config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+				Check:            resource.TestCheckResourceAttr(name, "cdn_regions.#", "1"),
+			},
+			{
+				Config:           config("  private = true\n"),
+				ConfigPlanChecks: update,
+				Check: testAccCheckBucket(h, "alice/data", &client.Bucket{
+					ID: "alice/data", Private: true, CDNRegions: []client.CDNRegion{awsEU},
+				}),
+			},
+			{
+				// An empty set removes them.
+				Config:           config("  cdn_regions = []\n"),
 				ConfigPlanChecks: update,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckNoResourceAttr(name, "cdn_regions.#"),
+					resource.TestCheckResourceAttr(name, "cdn_regions.#", "0"),
 					testAccCheckBucket(h, "alice/data", &client.Bucket{ID: "alice/data"}),
 				),
 			},
@@ -251,7 +276,6 @@ func TestAccBucketResource_cdnRegions(t *testing.T) {
 func TestAccBucketResource_invalidCDNRegions(t *testing.T) {
 	h := newFakeHub(t)
 	for name, tc := range map[string]struct{ regions, message string }{
-		"empty":    {`[]`, `at least 1 elements`},
 		"provider": {`[{ provider = "azure", region = "eu" }]`, `must\s+be\s+one\s+of`},
 		"region":   {`[{ provider = "aws", region = "asia" }]`, `must\s+be\s+one\s+of`},
 	} {

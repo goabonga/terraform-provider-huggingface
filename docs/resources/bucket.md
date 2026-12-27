@@ -41,7 +41,7 @@ resource "huggingface_bucket" "assets" {
 
 ### Optional
 
-- `cdn_regions` (Attributes Set) Regions of the cloud providers where the CDN of the Hub is warmed up with the content of the bucket. None by default. (see [below for nested schema](#nestedatt--cdn_regions))
+- `cdn_regions` (Attributes Set) Regions of the cloud providers where the CDN of the Hub is warmed up with the content of the bucket; `[]` for none. The regions of the Hub are left as they are when unset. (see [below for nested schema](#nestedatt--cdn_regions))
 - `description` (String) Description of the bucket.
 - `namespace` (String) User or organization that owns the bucket. Defaults to the owner of the token. Changing it replaces the bucket.
 - `private` (Boolean) Whether the bucket is private. Defaults to `false`.

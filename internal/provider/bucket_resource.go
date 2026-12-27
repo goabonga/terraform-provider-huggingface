@@ -7,7 +7,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -15,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -57,12 +57,9 @@ var cdnRegionType = types.ObjectType{AttrTypes: map[string]attr.Type{
 	"region":   types.StringType,
 }}
 
-// cdnRegionsValue is cdn_regions for the regions the Hub gives: null when
-// there is none, as a configuration without the attribute.
+// cdnRegionsValue is cdn_regions for the regions the Hub gives, an empty
+// set when there is none.
 func cdnRegionsValue(regions []client.CDNRegion) types.Set {
-	if len(regions) == 0 {
-		return types.SetNull(cdnRegionType)
-	}
 	elements := make([]attr.Value, 0, len(regions))
 	for _, region := range regions {
 		elements = append(elements, types.ObjectValueMust(cdnRegionType.AttrTypes, map[string]attr.Value{
@@ -73,8 +70,12 @@ func cdnRegionsValue(regions []client.CDNRegion) types.Set {
 	return types.SetValueMust(cdnRegionType, elements)
 }
 
-// cdnRegions is what cdn_regions asks the Hub for.
+// cdnRegions is what cdn_regions asks the Hub for: nil when it says
+// nothing.
 func cdnRegions(ctx context.Context, set types.Set, diags *diag.Diagnostics) []client.CDNRegion {
+	if set.IsNull() || set.IsUnknown() {
+		return nil
+	}
 	var elements []cdnRegionModel
 	diags.Append(set.ElementsAs(ctx, &elements, false)...)
 	regions := make([]client.CDNRegion, 0, len(elements))
@@ -181,10 +182,11 @@ func (r *bucketResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"cdn_regions": schema.SetNestedAttribute{
 				Description: "Regions of the cloud providers where the CDN of the Hub is warmed up with " +
-					"the content of the bucket. None by default.",
+					"the content of the bucket; `[]` for none. The regions of the Hub are left as they are when unset.",
 				Optional: true,
-				Validators: []validator.Set{
-					setvalidator.SizeAtLeast(1),
+				Computed: true,
+				PlanModifiers: []planmodifier.Set{
+					setplanmodifier.UseStateForUnknown(),
 				},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
@@ -270,22 +272,29 @@ func (r *bucketResource) Read(ctx context.Context, req resource.ReadRequest, res
 }
 
 func (r *bucketResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan bucketModel
+	var plan, state bucketModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	ref, settings := plan.ref(), plan.settings(ctx, &resp.Diagnostics)
+	if plan.CDNRegions.IsUnknown() || plan.CDNRegions.IsNull() {
+		// The configuration says nothing of the regions: they stay.
+		plan.CDNRegions = state.CDNRegions
+	}
+	ref, regions, settings := plan.ref(), plan.CDNRegions, plan.settings(ctx, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	if regions.Equal(state.CDNRegions) {
+		settings.CDNRegions = nil
 	}
 	if err := r.client.UpdateBucket(ctx, ref, settings); err != nil {
 		addHubError(&resp.Diagnostics, "Unable to update the bucket "+ref.ID(), err)
 		return
 	}
-	plan.set(r.client, ref, &client.Bucket{
-		Private: settings.Private, Description: settings.Description, CDNRegions: settings.CDNRegions,
-	})
+	plan.set(r.client, ref, &client.Bucket{Private: settings.Private, Description: settings.Description})
+	plan.CDNRegions = regions
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 

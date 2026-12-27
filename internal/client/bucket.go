@@ -60,8 +60,9 @@ type BucketSettings struct {
 	// Description is sent even when it is empty: this is how an update
 	// removes it.
 	Description string `json:"description"`
-	// CDNRegions is sent even when it is empty, for the same reason.
-	CDNRegions []CDNRegion `json:"cdnRegions"`
+	// CDNRegions is sent when it is empty, which removes the regions, but
+	// not when it is nil, which leaves them as they are.
+	CDNRegions []CDNRegion `json:"cdnRegions,omitzero"`
 }
 
 // CreateBucket creates an empty bucket.
@@ -88,10 +89,6 @@ func (c *Client) GetBucket(ctx context.Context, ref BucketRef) (*Bucket, error) 
 // UpdateBucket changes the visibility, the description and the CDN regions
 // of a bucket.
 func (c *Client) UpdateBucket(ctx context.Context, ref BucketRef, settings BucketSettings) error {
-	if settings.CDNRegions == nil {
-		// An empty list, not null: this is what removes the regions.
-		settings.CDNRegions = []CDNRegion{}
-	}
 	return c.do(ctx, http.MethodPut, ref.apiPath()+"/settings", settings, nil)
 }
 

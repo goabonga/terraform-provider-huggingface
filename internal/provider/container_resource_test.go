@@ -217,11 +217,30 @@ func TestAccContainerResource_cdnRegions(t *testing.T) {
 				}),
 			},
 			{
-				// Without the attribute, the regions of the container are removed.
+				// Chosen on the Hub: they stay without the attribute, even when
+				// something else changes.
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.containers["alice/data"] = client.Container{ID: "alice/data", CDNRegions: []client.CDNRegion{awsEU}}
+				},
 				Config:           config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+				Check:            resource.TestCheckResourceAttr(name, "cdn_regions.#", "1"),
+			},
+			{
+				Config:           config("  private = true\n"),
+				ConfigPlanChecks: update,
+				Check: testAccCheckContainer(h, "alice/data", &client.Container{
+					ID: "alice/data", Private: true, CDNRegions: []client.CDNRegion{awsEU},
+				}),
+			},
+			{
+				// An empty set removes them.
+				Config:           config("  cdn_regions = []\n"),
 				ConfigPlanChecks: update,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckNoResourceAttr(name, "cdn_regions.#"),
+					resource.TestCheckResourceAttr(name, "cdn_regions.#", "0"),
 					testAccCheckContainer(h, "alice/data", &client.Container{ID: "alice/data"}),
 				),
 			},
@@ -232,7 +251,6 @@ func TestAccContainerResource_cdnRegions(t *testing.T) {
 func TestAccContainerResource_invalidCDNRegions(t *testing.T) {
 	h := newFakeHub(t)
 	for name, tc := range map[string]struct{ regions, message string }{
-		"empty":    {`[]`, `at least 1 elements`},
 		"provider": {`[{ provider = "azure", region = "eu" }]`, `must\s+be\s+one\s+of`},
 		"region":   {`[{ provider = "aws", region = "asia" }]`, `must\s+be\s+one\s+of`},
 	} {

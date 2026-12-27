@@ -46,7 +46,7 @@ output "description" {
 }
 
 output "cdn_regions" {
-  value = huggingface_container.data.cdn_regions == null ? "none" : join(",", sort([
+  value = length(huggingface_container.data.cdn_regions) == 0 ? "none" : join(",", sort([
     for region in huggingface_container.data.cdn_regions : "${region.provider}/${region.region}"
   ]))
 }

@@ -7,13 +7,13 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -134,10 +134,11 @@ func (r *containerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			"cdn_regions": schema.SetNestedAttribute{
 				Description: "Regions of the cloud providers where the CDN of the Hub is warmed up with " +
-					"the content of the container. None by default.",
+					"the content of the container; `[]` for none. The regions of the Hub are left as they are when unset.",
 				Optional: true,
-				Validators: []validator.Set{
-					setvalidator.SizeAtLeast(1),
+				Computed: true,
+				PlanModifiers: []planmodifier.Set{
+					setplanmodifier.UseStateForUnknown(),
 				},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
@@ -246,9 +247,16 @@ func (r *containerResource) Update(ctx context.Context, req resource.UpdateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	ref, settings := plan.ref(), plan.settings(ctx, &resp.Diagnostics)
+	if plan.CDNRegions.IsUnknown() || plan.CDNRegions.IsNull() {
+		// The configuration says nothing of the regions: they stay.
+		plan.CDNRegions = state.CDNRegions
+	}
+	ref, regions, settings := plan.ref(), plan.CDNRegions, plan.settings(ctx, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	if regions.Equal(state.CDNRegions) {
+		settings.CDNRegions = nil
 	}
 	if from := state.ref(); from != ref {
 		if err := r.client.MoveContainer(ctx, from, ref); err != nil {
@@ -267,9 +275,8 @@ func (r *containerResource) Update(ctx context.Context, req resource.UpdateReque
 		addHubError(&resp.Diagnostics, "Unable to update the container "+ref.ID(), err)
 		return
 	}
-	plan.set(r.client, ref, &client.Container{
-		Private: settings.Private, Description: settings.Description, CDNRegions: settings.CDNRegions,
-	})
+	plan.set(r.client, ref, &client.Container{Private: settings.Private, Description: settings.Description})
+	plan.CDNRegions = regions
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 

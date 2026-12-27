@@ -64,7 +64,7 @@ func TestUpdateContainer(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectCall(t, calls, http.MethodPut, "/api/containers/alice/data/settings", map[string]any{
-		"private": false, "description": "", "cdnRegions": []any{},
+		"private": false, "description": "",
 	})
 }
 
@@ -108,6 +108,15 @@ func TestContainerCDNRegions(t *testing.T) {
 	}
 	expectCall(t, calls, http.MethodPut, "/api/containers/alice/data/settings", map[string]any{
 		"private": false, "description": "", "cdnRegions": sent,
+	})
+
+	// An empty list removes the regions.
+	c, calls = record(t, http.StatusOK, `{}`)
+	if err := c.UpdateContainer(context.Background(), container, ContainerSettings{CDNRegions: []CDNRegion{}}); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, calls, http.MethodPut, "/api/containers/alice/data/settings", map[string]any{
+		"private": false, "description": "", "cdnRegions": []any{},
 	})
 
 	c, _ = record(t, http.StatusOK, `{"id": "alice/data", "cdnRegions": [
