@@ -33,8 +33,8 @@ var (
 // spaceSDKs are the SDKs a Space runs.
 var spaceSDKs = []string{"gradio", "docker", "static"}
 
-// repoResource is the huggingface_repo resource: a model, a dataset or a
-// Space.
+// repoResource is the huggingface_repo resource: a model, a dataset, a
+// Space or a kernel.
 type repoResource struct {
 	client *client.Client
 }
@@ -102,7 +102,8 @@ func (r *repoResource) Metadata(_ context.Context, req resource.MetadataRequest,
 
 func (r *repoResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "A repository of the Hub: a model, a dataset or a Space. " +
+		Description: "A repository of the Hub: a model, a dataset, a Space or a kernel. The Hub " +
+			"only lets the accounts it gave access to create a kernel. " +
 			"Deleting the resource deletes the repository and everything it holds.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -110,7 +111,7 @@ func (r *repoResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Computed:    true,
 			},
 			"type": schema.StringAttribute{
-				Description: "Kind of repository: `model`, `dataset` or `space`. Defaults to `model`. " +
+				Description: "Kind of repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`. " +
 					"Changing it replaces the repository.",
 				Optional: true,
 				Computed: true,

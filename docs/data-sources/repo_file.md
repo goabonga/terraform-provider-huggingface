@@ -35,7 +35,7 @@ output "hidden_size" {
 
 ### Optional
 
-- `repo_type` (String) Kind of the repository: `model`, `dataset` or `space`. Defaults to `model`.
+- `repo_type` (String) Kind of the repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`.
 - `revision` (String) Revision the file is read at: a branch, a tag or a commit. Defaults to `main`.
 
 ### Read-Only

@@ -57,7 +57,7 @@ func (d *repoFileDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 				Computed:    true,
 			},
 			"repo_type": schema.StringAttribute{
-				Description: "Kind of the repository: `model`, `dataset` or `space`. Defaults to `model`.",
+				Description: "Kind of the repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`.",
 				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.OneOf(client.RepoTypes...),

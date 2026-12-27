@@ -4,6 +4,13 @@ data "huggingface_repo" "gpt2" {
   name      = "gpt2"
 }
 
+# A kernel of the community.
+data "huggingface_repo" "kernel" {
+  type      = "kernel"
+  namespace = "kernels-community"
+  name      = "flash-attn3"
+}
+
 # A Space, to give it a variable without managing the Space itself.
 data "huggingface_repo" "space" {
   type      = "space"

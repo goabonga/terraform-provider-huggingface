@@ -38,14 +38,14 @@ func (d *repoDataSource) Metadata(_ context.Context, req datasource.MetadataRequ
 
 func (d *repoDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "A repository of the Hub that exists already: a model, a dataset or a Space.",
+		Description: "A repository of the Hub that exists already: a model, a dataset, a Space or a kernel.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Identifier of the repository as a resource: `type/namespace/name`.",
 				Computed:    true,
 			},
 			"type": schema.StringAttribute{
-				Description: "Kind of repository: `model`, `dataset` or `space`. Defaults to `model`.",
+				Description: "Kind of repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`.",
 				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.OneOf(client.RepoTypes...),

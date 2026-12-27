@@ -57,7 +57,7 @@ resource "huggingface_repo_file" "card" {
 
 - `branch` (String) Branch the file is committed to. Defaults to `main`. Changing it replaces the file.
 - `commit_message` (String) Message of the commits that add and update the file. Defaults to `Add` or `Update` followed by the path. Changing it alone commits nothing.
-- `repo_type` (String) Kind of the repository: `model`, `dataset` or `space`. Defaults to `model`. Changing it replaces the file.
+- `repo_type` (String) Kind of the repository: `model`, `dataset`, `space` or `kernel`. Defaults to `model`. Changing it replaces the file.
 
 ### Read-Only
 
