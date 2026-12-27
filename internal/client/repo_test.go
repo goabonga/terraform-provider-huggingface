@@ -6,6 +6,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"testing"
@@ -203,6 +204,8 @@ func TestGetRepoDiscussionsDisabledFails(t *testing.T) {
 		c, _ := record(t, status, answer)
 		if disabled, err := c.GetRepoDiscussionsDisabled(context.Background(), space); err == nil || disabled {
 			t.Errorf("%d: got %t (%v), want an error", status, disabled, err)
+		} else if refused := errors.Is(err, ErrDiscussionsRefused); refused != (status == http.StatusForbidden) {
+			t.Errorf("%d: refused is %t", status, refused)
 		}
 	}
 }

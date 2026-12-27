@@ -152,15 +152,21 @@ func (c *Client) SetRepoGated(ctx context.Context, ref RepoRef, mode string) err
 // discussions of a repository that has none.
 const discussionsDisabled = "Discussions are disabled"
 
+// ErrDiscussionsRefused is returned when the token may not list the
+// discussions of a repository: whether they are disabled is unknown.
+var ErrDiscussionsRefused = errors.New("the token may not read the discussions")
+
 // GetRepoDiscussionsDisabled tells whether the discussions and the pull
 // requests of a repository are disabled. The Hub does not say it with the
 // repository: listing its discussions is forbidden when they are.
 func (c *Client) GetRepoDiscussionsDisabled(ctx context.Context, ref RepoRef) (bool, error) {
 	err := c.do(ctx, http.MethodGet, ref.apiPath()+"/discussions", nil, nil)
 	var failure *Error
-	if errors.As(err, &failure) && failure.StatusCode == http.StatusForbidden &&
-		strings.Contains(failure.Message, discussionsDisabled) {
-		return true, nil
+	if errors.As(err, &failure) && failure.StatusCode == http.StatusForbidden {
+		if strings.Contains(failure.Message, discussionsDisabled) {
+			return true, nil
+		}
+		return false, fmt.Errorf("%w: %w", ErrDiscussionsRefused, err)
 	}
 	return false, err
 }

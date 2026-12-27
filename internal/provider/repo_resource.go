@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -324,14 +325,24 @@ func (r *repoResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		ref.Namespace, ref.Name = namespace, name
 	}
 	disabled, err := r.client.GetRepoDiscussionsDisabled(ctx, ref)
-	if err != nil {
+	switch {
+	case errors.Is(err, client.ErrDiscussionsRefused):
+		// The rest of the repository is still managed, with what the state
+		// knows of the discussions.
+		if !state.DiscussionsDisabled.IsNull() {
+			resp.Diagnostics.AddAttributeWarning(path.Root("discussions_disabled"), "Discussions not read",
+				"A change of discussions_disabled made on the Hub is not seen for the "+
+					ref.Type+" "+ref.ID()+": "+err.Error())
+		}
+	case err != nil:
 		addHubError(&resp.Diagnostics, "Unable to read the discussions of the "+ref.Type+" "+ref.ID(), err)
 		return
+	default:
+		state.DiscussionsDisabled = types.BoolValue(disabled)
 	}
 	state.setRef(r.client, ref)
 	state.Private = types.BoolValue(repo.Private)
 	state.Gated = gatedValue(repo.Gated)
-	state.DiscussionsDisabled = types.BoolValue(disabled)
 	state.SDK = types.StringNull()
 	if ref.Type == client.RepoTypeSpace {
 		state.SDK = types.StringValue(repo.SDK)

@@ -304,6 +304,42 @@ resource "huggingface_repo" "test" {
 	})
 }
 
+// A token that may not read the discussions still manages the rest of the
+// repository, and reads it.
+func TestAccRepoResource_discussionsRefused(t *testing.T) {
+	h := newFakeHub(t)
+	config := func(attributes string) string {
+		return h.providerConfig() + "\nresource \"huggingface_repo\" \"test\" {\n  name = \"bert\"\n" + attributes + "}\n"
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckReposDestroyed(h),
+		Steps: []resource.TestStep{
+			{Config: config("")},
+			{
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.repos["model/alice/bert"].DiscussionsRefused = true
+				},
+				Config: config("  private = true\n") + `
+data "huggingface_repo" "test" {
+  namespace = huggingface_repo.test.namespace
+  name      = huggingface_repo.test.name
+}
+`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("huggingface_repo.test", "discussions_disabled", "false"),
+					resource.TestCheckNoResourceAttr("data.huggingface_repo.test", "discussions_disabled"),
+					testAccCheckRepo(h, "model/alice/bert", fakeRepo{
+						Type: "model", ID: "alice/bert", Private: true, DiscussionsRefused: true,
+					}),
+				),
+			},
+		},
+	})
+}
+
 // A repository gated on the Hub stays gated when the configuration does not
 // say how it is, even when something else changes.
 func TestAccRepoResource_gatedOnTheHub(t *testing.T) {

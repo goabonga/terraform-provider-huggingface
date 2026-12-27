@@ -73,6 +73,8 @@ type fakeRepo struct {
 	Gated string
 	// DiscussionsDisabled is whether nobody can open a discussion.
 	DiscussionsDisabled bool
+	// DiscussionsRefused is whether the token may not list them.
+	DiscussionsRefused bool
 	// Domain is the custom domain of a Space, or empty.
 	Domain string
 	// Hardware is the flavor a Space asked for; empty is the free one.
@@ -301,6 +303,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	case "GET discussions":
 		// The Hub only tells that the discussions are disabled by refusing
 		// to list them.
+		if repo.DiscussionsRefused {
+			h.fail(w, http.StatusForbidden, "Forbidden")
+			return
+		}
 		if repo.DiscussionsDisabled {
 			h.fail(w, http.StatusForbidden, "Discussions are disabled for this repo")
 			return
