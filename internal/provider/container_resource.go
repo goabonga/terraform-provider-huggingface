@@ -8,10 +8,12 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -39,6 +41,7 @@ type containerModel struct {
 	Name        types.String `tfsdk:"name"`
 	Private     types.Bool   `tfsdk:"private"`
 	Description types.String `tfsdk:"description"`
+	CDNRegions  types.Set    `tfsdk:"cdn_regions"`
 	URL         types.String `tfsdk:"url"`
 }
 
@@ -46,8 +49,12 @@ func (m *containerModel) ref() client.ContainerRef {
 	return client.ContainerRef{Namespace: m.Namespace.ValueString(), Name: m.Name.ValueString()}
 }
 
-func (m *containerModel) settings() client.ContainerSettings {
-	return client.ContainerSettings{Private: m.Private.ValueBool(), Description: m.Description.ValueString()}
+func (m *containerModel) settings(ctx context.Context, diags *diag.Diagnostics) client.ContainerSettings {
+	return client.ContainerSettings{
+		Private:     m.Private.ValueBool(),
+		Description: m.Description.ValueString(),
+		CDNRegions:  cdnRegions(ctx, m.CDNRegions, diags),
+	}
 }
 
 // set writes what the Hub says of a container into the model.
@@ -61,6 +68,7 @@ func (m *containerModel) set(hub *client.Client, ref client.ContainerRef, contai
 	if container.Description != "" {
 		m.Description = types.StringValue(container.Description)
 	}
+	m.CDNRegions = cdnRegionsValue(container.CDNRegions)
 }
 
 // parseContainerID splits the identifier of a container: namespace/name.
@@ -124,6 +132,33 @@ func (r *containerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 					stringvalidator.LengthAtLeast(1),
 				},
 			},
+			"cdn_regions": schema.SetNestedAttribute{
+				Description: "Regions of the cloud providers where the CDN of the Hub is warmed up with " +
+					"the content of the container; `[]` for none. The regions of the Hub are left as they are when unset.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.Set{
+					setplanmodifier.UseStateForUnknown(),
+				},
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"provider": schema.StringAttribute{
+							Description: "Cloud provider: `gcp` or `aws`.",
+							Required:    true,
+							Validators: []validator.String{
+								stringvalidator.OneOf(client.CDNProviders...),
+							},
+						},
+						"region": schema.StringAttribute{
+							Description: "Region of the cloud provider: `us` or `eu`.",
+							Required:    true,
+							Validators: []validator.String{
+								stringvalidator.OneOf(client.CDNRegionNames...),
+							},
+						},
+					},
+				},
+			},
 			"url": schema.StringAttribute{
 				Description: "Address of the page of the container.",
 				Computed:    true,
@@ -167,12 +202,17 @@ func (r *containerResource) Create(ctx context.Context, req resource.CreateReque
 		}
 		ref.Namespace = who.Name
 	}
-	settings := plan.settings()
+	settings := plan.settings(ctx, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	if err := r.client.CreateContainer(ctx, ref, settings); err != nil {
 		addHubError(&resp.Diagnostics, "Unable to create the container "+ref.ID(), err)
 		return
 	}
-	plan.set(r.client, ref, &client.Container{Private: settings.Private, Description: settings.Description})
+	plan.set(r.client, ref, &client.Container{
+		Private: settings.Private, Description: settings.Description, CDNRegions: settings.CDNRegions,
+	})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -207,7 +247,17 @@ func (r *containerResource) Update(ctx context.Context, req resource.UpdateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	ref, settings := plan.ref(), plan.settings()
+	if plan.CDNRegions.IsUnknown() || plan.CDNRegions.IsNull() {
+		// The configuration says nothing of the regions: they stay.
+		plan.CDNRegions = state.CDNRegions
+	}
+	ref, regions, settings := plan.ref(), plan.CDNRegions, plan.settings(ctx, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if regions.Equal(state.CDNRegions) {
+		settings.CDNRegions = nil
+	}
 	if from := state.ref(); from != ref {
 		if err := r.client.MoveContainer(ctx, from, ref); err != nil {
 			addHubError(&resp.Diagnostics, "Unable to move the container "+from.ID()+" to "+ref.ID(), err)
@@ -226,6 +276,7 @@ func (r *containerResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 	plan.set(r.client, ref, &client.Container{Private: settings.Private, Description: settings.Description})
+	plan.CDNRegions = regions
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -254,6 +305,7 @@ func (r *containerResource) ImportState(ctx context.Context, req resource.Import
 		Name:        types.StringValue(ref.Name),
 		Private:     types.BoolNull(),
 		Description: types.StringNull(),
+		CDNRegions:  types.SetNull(cdnRegionType),
 		URL:         types.StringValue(r.client.ContainerURL(ref)),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)

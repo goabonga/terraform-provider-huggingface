@@ -17,6 +17,7 @@ resource "huggingface_container" "data" {
   name        = var.name
   private     = true
   description = "Made by an end-to-end test"
+  cdn_regions = [{ provider = "aws", region = "eu" }]
 }
 
 data "huggingface_container" "data" {
@@ -38,4 +39,10 @@ output "private" {
 
 output "description" {
   value = data.huggingface_container.data.description
+}
+
+output "cdn_regions" {
+  value = join(",", [
+    for region in data.huggingface_container.data.cdn_regions : "${region.provider}/${region.region}"
+  ])
 }

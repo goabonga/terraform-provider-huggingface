@@ -4,11 +4,15 @@
 package provider
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -27,6 +31,30 @@ func TestParseBucketID(t *testing.T) {
 	}
 }
 
+// No region is no attribute; the regions come back as they went.
+func TestCDNRegionsValue(t *testing.T) {
+	if got := cdnRegionsValue(nil); got.IsNull() || len(got.Elements()) != 0 {
+		t.Errorf("no region: got %s", got)
+	}
+	if got := cdnRegionsValue([]client.CDNRegion{}); got.IsNull() || len(got.Elements()) != 0 {
+		t.Errorf("empty list: got %s", got)
+	}
+	regions := []client.CDNRegion{{Provider: "aws", Region: "eu"}, {Provider: "gcp", Region: "us"}}
+	var diags diag.Diagnostics
+	got := cdnRegions(context.Background(), cdnRegionsValue(regions), &diags)
+	if diags.HasError() || !reflect.DeepEqual(got, regions) {
+		t.Errorf("got %+v %v", got, diags)
+	}
+	if got := cdnRegions(context.Background(), cdnRegionsValue(nil), &diags); got == nil || len(got) != 0 || diags.HasError() {
+		t.Errorf("no region: got %+v %v", got, diags)
+	}
+	for _, unset := range []types.Set{types.SetNull(cdnRegionType), types.SetUnknown(cdnRegionType)} {
+		if got := cdnRegions(context.Background(), unset, &diags); got != nil || diags.HasError() {
+			t.Errorf("%s: got %+v %v", unset, got, diags)
+		}
+	}
+}
+
 // testAccCheckBucket compares a bucket of the fake Hub with the wanted
 // one; nil is no bucket.
 func testAccCheckBucket(h *fakeHub, id string, want *client.Bucket) resource.TestCheckFunc {
@@ -37,7 +65,7 @@ func testAccCheckBucket(h *fakeHub, id string, want *client.Bucket) resource.Tes
 			return fmt.Errorf("%s is on the hub: %+v", id, got)
 		case want != nil && got == nil:
 			return errors.New(id + " is not on the hub")
-		case want != nil && *got != *want:
+		case want != nil && !reflect.DeepEqual(got, want):
 			return fmt.Errorf("%s: got %+v, want %+v", id, got, want)
 		}
 		return nil
@@ -144,4 +172,127 @@ func TestAccBucketResource_conflict(t *testing.T) {
 			ExpectError: regexp.MustCompile(`Unable to create the bucket alice/data`),
 		}},
 	})
+}
+
+func TestAccBucketResource_cdnRegions(t *testing.T) {
+	h := newFakeHub(t)
+	const name = "huggingface_bucket.test"
+	config := func(regions string) string {
+		return h.providerConfig() + "\nresource \"huggingface_bucket\" \"test\" {\n  name = \"data\"\n" + regions + "}\n"
+	}
+	awsEU := client.CDNRegion{Provider: "aws", Region: "eu"}
+	gcpUS := client.CDNRegion{Provider: "gcp", Region: "us"}
+	update := resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+		plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate),
+	}}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				// Created with its regions.
+				Config: config(`  cdn_regions = [
+    { provider = "aws", region = "eu" },
+    { provider = "gcp", region = "us" },
+  ]
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "cdn_regions.#", "2"),
+					testAccCheckBucket(h, "alice/data", &client.Bucket{
+						ID: "alice/data", CDNRegions: []client.CDNRegion{awsEU, gcpUS},
+					}),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				// The order of the regions does not matter.
+				Config: config(`  cdn_regions = [
+    { provider = "gcp", region = "us" },
+    { provider = "aws", region = "eu" },
+  ]
+`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+			},
+			{
+				Config:           config("  cdn_regions = [{ provider = \"gcp\", region = \"us\" }]\n"),
+				ConfigPlanChecks: update,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "cdn_regions.#", "1"),
+					resource.TestCheckTypeSetElemNestedAttrs(name, "cdn_regions.*", map[string]string{
+						"provider": "gcp", "region": "us",
+					}),
+					testAccCheckBucket(h, "alice/data", &client.Bucket{
+						ID: "alice/data", CDNRegions: []client.CDNRegion{gcpUS},
+					}),
+				),
+			},
+			{
+				// Added outside of the configuration: put back.
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.buckets["alice/data"] = client.Bucket{ID: "alice/data", CDNRegions: []client.CDNRegion{gcpUS, awsEU}}
+				},
+				Config: config("  cdn_regions = [{ provider = \"gcp\", region = \"us\" }]\n"),
+				Check: testAccCheckBucket(h, "alice/data", &client.Bucket{
+					ID: "alice/data", CDNRegions: []client.CDNRegion{gcpUS},
+				}),
+			},
+			{
+				// Chosen on the Hub: they stay without the attribute, even when
+				// something else changes.
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.buckets["alice/data"] = client.Bucket{ID: "alice/data", CDNRegions: []client.CDNRegion{awsEU}}
+				},
+				Config:           config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+				Check:            resource.TestCheckResourceAttr(name, "cdn_regions.#", "1"),
+			},
+			{
+				Config:           config("  private = true\n"),
+				ConfigPlanChecks: update,
+				Check: testAccCheckBucket(h, "alice/data", &client.Bucket{
+					ID: "alice/data", Private: true, CDNRegions: []client.CDNRegion{awsEU},
+				}),
+			},
+			{
+				// An empty set removes them.
+				Config:           config("  cdn_regions = []\n"),
+				ConfigPlanChecks: update,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "cdn_regions.#", "0"),
+					testAccCheckBucket(h, "alice/data", &client.Bucket{ID: "alice/data"}),
+				),
+			},
+		},
+	})
+}
+
+func TestAccBucketResource_invalidCDNRegions(t *testing.T) {
+	h := newFakeHub(t)
+	for name, tc := range map[string]struct{ regions, message string }{
+		"provider": {`[{ provider = "azure", region = "eu" }]`, `must\s+be\s+one\s+of`},
+		"region":   {`[{ provider = "aws", region = "asia" }]`, `must\s+be\s+one\s+of`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resource.Test(t, resource.TestCase{
+				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+				Steps: []resource.TestStep{{
+					Config: h.providerConfig() + `
+resource "huggingface_bucket" "test" {
+  name        = "data"
+  cdn_regions = ` + tc.regions + `
+}
+`,
+					PlanOnly:    true,
+					ExpectError: regexp.MustCompile(tc.message),
+				}},
+			})
+		})
+	}
 }

@@ -36,10 +36,13 @@ func (h *fakeHub) serveBuckets(w http.ResponseWriter, r *http.Request, raw []byt
 	}
 	id := parts[0] + "/" + parts[1]
 	bucket, exists := h.buckets[id]
-	// The description is absent of a request that leaves it alone.
+	// The description and the regions are absent of a request that leaves
+	// them alone. The regions are named cdn at the creation.
 	var body struct {
-		Private     bool    `json:"private"`
-		Description *string `json:"description"`
+		Private     bool                `json:"private"`
+		Description *string             `json:"description"`
+		CDN         []client.CDNRegion  `json:"cdn"`
+		CDNRegions  *[]client.CDNRegion `json:"cdnRegions"`
 	}
 	_ = json.Unmarshal(raw, &body)
 	switch {
@@ -52,12 +55,17 @@ func (h *fakeHub) serveBuckets(w http.ResponseWriter, r *http.Request, raw []byt
 		if body.Description != nil {
 			bucket.Description = *body.Description
 		}
+		if len(body.CDN) > 0 {
+			bucket.CDNRegions = body.CDN
+		}
 		h.buckets[id] = bucket
 		_ = json.NewEncoder(w).Encode(map[string]string{"name": id, "id": h.objectID()})
 	case !exists:
 		h.fail(w, http.StatusNotFound, "Repository not found")
 	case len(parts) == 2 && r.Method == http.MethodGet:
 		described := map[string]any{"id": id, "author": parts[0], "private": bucket.Private, "repoType": "bucket"}
+		// The Hub always gives the list, empty without a region.
+		described["cdnRegions"] = append([]client.CDNRegion{}, bucket.CDNRegions...)
 		if bucket.Description != "" {
 			described["description"] = bucket.Description
 		}
@@ -69,6 +77,12 @@ func (h *fakeHub) serveBuckets(w http.ResponseWriter, r *http.Request, raw []byt
 		bucket.Private = body.Private
 		if body.Description != nil {
 			bucket.Description = *body.Description
+		}
+		if body.CDNRegions != nil {
+			bucket.CDNRegions = nil
+			if len(*body.CDNRegions) > 0 {
+				bucket.CDNRegions = *body.CDNRegions
+			}
 		}
 		h.buckets[id] = bucket
 		_ = json.NewEncoder(w).Encode(map[string]bool{"private": bucket.Private})
