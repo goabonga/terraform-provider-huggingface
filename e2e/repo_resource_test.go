@@ -4,7 +4,6 @@
 package e2e
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
@@ -33,10 +32,13 @@ func TestE2ERepoResource(t *testing.T) {
 		"gated":   "manual",
 	})
 
-	// Not gated any more: the output is null, which the CLI does not keep.
-	opts.Vars = map[string]any{"name": name + "-renamed", "private": false}
+	// The gating stays when the configuration stops managing it: gated is
+	// only given again to remove it.
+	opts.Vars = map[string]any{"name": name + "-renamed", "private": true}
 	applyInPlace(t, opts)
-	if outputs := outputNames(t, opts); slices.Contains(outputs, "gated") {
-		t.Errorf("the repository is still gated: outputs %v", outputs)
-	}
+	expectOutputs(t, opts, map[string]string{"gated": "manual"})
+
+	opts.Vars["gated"] = "none"
+	applyInPlace(t, opts)
+	expectOutputs(t, opts, map[string]string{"gated": "none"})
 }

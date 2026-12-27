@@ -205,12 +205,60 @@ resource "huggingface_repo" "test" {
 				Check:            onHub("manual"),
 			},
 			{
-				Config:           config(""),
+				// The gating stays when the configuration stops managing it.
+				Config: config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "gated", "manual"),
+					onHub("manual"),
+				),
+			},
+			{
+				Config:           config(`gated = "none"`),
 				ConfigPlanChecks: update,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckNoResourceAttr(name, "gated"),
+					resource.TestCheckResourceAttr(name, "gated", "none"),
 					onHub(""),
 				),
+			},
+		},
+	})
+}
+
+// A repository gated on the Hub stays gated when the configuration does not
+// say how it is, even when something else changes.
+func TestAccRepoResource_gatedOnTheHub(t *testing.T) {
+	h := newFakeHub(t)
+	const name = "huggingface_repo.test"
+	config := func(attributes string) string {
+		return h.providerConfig() + "\nresource \"huggingface_repo\" \"test\" {\n  name = \"bert\"\n" + attributes + "}\n"
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckReposDestroyed(h),
+		Steps: []resource.TestStep{
+			{
+				Config: config(""),
+				Check:  resource.TestCheckResourceAttr(name, "gated", "none"),
+			},
+			{
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.repos["model/alice/bert"].Gated = "manual"
+				},
+				Config: config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: resource.TestCheckResourceAttr(name, "gated", "manual"),
+			},
+			{
+				Config: config("  private = true\n"),
+				Check: testAccCheckRepo(h, "model/alice/bert",
+					fakeRepo{Type: "model", ID: "alice/bert", Private: true, Gated: "manual"}),
 			},
 		},
 	})

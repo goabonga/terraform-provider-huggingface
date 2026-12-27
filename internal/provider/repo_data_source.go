@@ -75,7 +75,7 @@ func (d *repoDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 			},
 			"gated": schema.StringAttribute{
 				Description: "How the access to the repository is gated: its users ask for it and get " +
-					"it at once (`auto`) or when an owner accepts (`manual`). Null when it is not gated.",
+					"it at once (`auto`) or when an owner accepts (`manual`), or it is not gated (`none`).",
 				Computed: true,
 			},
 			"repo_id": schema.StringAttribute{
