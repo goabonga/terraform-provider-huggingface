@@ -133,9 +133,11 @@ func (p *Provider) Resources(_ context.Context) []func() resource.Resource {
 		NewRepoTagResource,
 		NewRepoTrustedPublisherResource,
 		NewScheduledJobResource,
+		NewSpaceCustomDomainResource,
 		NewSpaceHardwareResource,
 		NewSpaceSecretResource,
 		NewSpaceVariableResource,
+		NewSpaceVolumesResource,
 		NewWebhookResource,
 	}
 }
@@ -153,8 +155,10 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 		NewRepoTagDataSource,
 		NewRepoTrustedPublisherDataSource,
 		NewScheduledJobDataSource,
+		NewSpaceCustomDomainDataSource,
 		NewSpaceHardwareDataSource,
 		NewSpaceVariableDataSource,
+		NewSpaceVolumesDataSource,
 		NewWebhookDataSource,
 		NewWhoamiDataSource,
 	}

@@ -47,6 +47,7 @@ type repoModel struct {
 	Name      types.String `tfsdk:"name"`
 	Private   types.Bool   `tfsdk:"private"`
 	SDK       types.String `tfsdk:"sdk"`
+	Gated     types.String `tfsdk:"gated"`
 	RepoID    types.String `tfsdk:"repo_id"`
 	URL       types.String `tfsdk:"url"`
 }
@@ -68,6 +69,25 @@ func (m *repoModel) setRef(hub *client.Client, ref client.RepoRef) {
 	m.ID = types.StringValue(repoImportID(ref))
 	m.RepoID = types.StringValue(ref.ID())
 	m.URL = types.StringValue(hub.RepoURL(ref))
+}
+
+// gatedNone is the value of gated for a repository that is not gated.
+const gatedNone = "none"
+
+// gatedValue is the gating of a repository as an attribute.
+func gatedValue(gated client.Gated) types.String {
+	if gated == "" {
+		return types.StringValue(gatedNone)
+	}
+	return types.StringValue(string(gated))
+}
+
+// gatedMode is the gating an attribute asks the Hub for: empty for none.
+func gatedMode(gated types.String) string {
+	if gated.ValueString() == gatedNone {
+		return ""
+	}
+	return gated.ValueString()
 }
 
 // repoImportID is the identifier of a repository in the state and for an
@@ -158,6 +178,19 @@ func (r *repoResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
+			"gated": schema.StringAttribute{
+				Description: "How the access to the repository is gated: its users ask for it and get " +
+					"it at once (`auto`) or when an owner accepts (`manual`), or it is not gated (`none`). " +
+					"The gating of the Hub is left as it is when unset.",
+				Optional: true,
+				Computed: true,
+				Validators: []validator.String{
+					stringvalidator.OneOf(append([]string{gatedNone}, client.RepoGatedModes...)...),
+				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
 			"repo_id": schema.StringAttribute{
 				Description: "Identifier of the repository on the Hub: `namespace/name`.",
 				Computed:    true,
@@ -237,6 +270,18 @@ func (r *repoResource) Create(ctx context.Context, req resource.CreateRequest, r
 		return
 	}
 	plan.setRef(r.client, ref)
+	// The repository exists: the state keeps it, whatever happens next.
+	gated := plan.Gated
+	plan.Gated = types.StringValue(gatedNone)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	if gatedMode(gated) == "" {
+		return
+	}
+	if err := r.client.SetRepoGated(ctx, ref, gatedMode(gated)); err != nil {
+		addHubError(&resp.Diagnostics, "Unable to gate the "+ref.Type+" "+ref.ID(), err)
+		return
+	}
+	plan.Gated = gated
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -262,6 +307,7 @@ func (r *repoResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 	state.setRef(r.client, ref)
 	state.Private = types.BoolValue(repo.Private)
+	state.Gated = gatedValue(repo.Gated)
 	state.SDK = types.StringNull()
 	if ref.Type == client.RepoTypeSpace {
 		state.SDK = types.StringValue(repo.SDK)
@@ -293,6 +339,16 @@ func (r *repoResource) Update(ctx context.Context, req resource.UpdateRequest, r
 			return
 		}
 	}
+	if plan.Gated.IsUnknown() || plan.Gated.IsNull() {
+		// The configuration says nothing of the gating: it stays.
+		plan.Gated = state.Gated
+	}
+	if !plan.Gated.Equal(state.Gated) {
+		if err := r.client.SetRepoGated(ctx, to, gatedMode(plan.Gated)); err != nil {
+			addHubError(&resp.Diagnostics, "Unable to change the gating of the "+to.Type+" "+to.ID(), err)
+			return
+		}
+	}
 	plan.setRef(r.client, to)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -319,5 +375,6 @@ func (r *repoResource) ImportState(ctx context.Context, req resource.ImportState
 	state.setRef(r.client, ref)
 	state.Private = types.BoolNull()
 	state.SDK = types.StringNull()
+	state.Gated = types.StringNull()
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }

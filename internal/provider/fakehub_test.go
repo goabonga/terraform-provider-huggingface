@@ -50,6 +50,9 @@ type fakeHub struct {
 	buckets map[string]client.Bucket
 	// containers holds the container repositories, by namespace/name.
 	containers map[string]client.Container
+	// volumes holds the volumes of the Spaces that have some, by
+	// namespace/name.
+	volumes map[string][]client.SpaceVolume
 	// jobs holds the scheduled jobs, deleted ones included.
 	jobs []*fakeJob
 }
@@ -66,6 +69,10 @@ type fakeRepo struct {
 	ID      string
 	Private bool
 	SDK     string
+	// Gated is how the access is gated: auto, manual, or empty.
+	Gated string
+	// Domain is the custom domain of a Space, or empty.
+	Domain string
 	// Hardware is the flavor a Space asked for; empty is the free one.
 	Hardware string
 	// SleepTime is the sleep time of a Space on paid hardware; zero is
@@ -84,7 +91,8 @@ func newFakeHub(t *testing.T) *fakeHub {
 	h := &fakeHub{repos: map[string]*fakeRepo{}, keys: map[string]map[string]fakeKey{}, webhooks: map[string]*fakeWebhook{},
 		collections: map[string]*fakeCollection{}, refs: map[string]*fakeRefs{},
 		files: map[string]map[string]string{}, publishers: map[string][]client.TrustedPublisher{},
-		buckets: map[string]client.Bucket{}, containers: map[string]client.Container{}}
+		buckets: map[string]client.Bucket{}, containers: map[string]client.Container{},
+		volumes: map[string][]client.SpaceVolume{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serveOneCommit))
 	t.Cleanup(h.Close)
 	return h
@@ -222,6 +230,9 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		delete(h.repos, key)
+		if text("type") == "space" {
+			delete(h.volumes, text("organization")+"/"+text("name"))
+		}
 		return
 	}
 
@@ -255,7 +266,10 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 	action := strings.Join(parts[3:], "/")
 	switch r.Method + " " + action {
 	case "GET ":
-		answer := map[string]any{"id": repo.ID, "private": repo.Private}
+		answer := map[string]any{"id": repo.ID, "private": repo.Private, "gated": false}
+		if repo.Gated != "" {
+			answer["gated"] = repo.Gated
+		}
 		if repo.Type == "space" {
 			answer["sdk"] = repo.SDK
 			hardware, sleep := "cpu-basic", any(nil)
@@ -272,11 +286,30 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 				"hardware":  map[string]string{"current": hardware, "requested": hardware},
 				"gcTimeout": sleep,
 			}
+			domains := []map[string]string{{"domain": strings.ReplaceAll(repo.ID, "/", "-") + ".hf.space", "stage": "READY"}}
+			if repo.Domain != "" {
+				domains = append(domains, map[string]string{"domain": repo.Domain, "stage": "PENDING"})
+			}
+			answer["runtime"].(map[string]any)["domains"] = domains
+			if volumes := h.volumes[repo.ID]; len(volumes) > 0 {
+				answer["runtime"].(map[string]any)["volumes"] = volumes
+			}
 		}
 		_ = json.NewEncoder(w).Encode(answer)
 	case "PUT settings":
 		if private, ok := body["private"].(bool); ok {
 			repo.Private = private
+		}
+		switch gated := body["gated"].(type) {
+		case nil:
+		case bool:
+			if gated {
+				h.fail(w, http.StatusBadRequest, "\"gated\" must be false, auto or manual")
+				return
+			}
+			repo.Gated = ""
+		case string:
+			repo.Gated = gated
 		}
 		_ = json.NewEncoder(w).Encode(map[string]bool{"private": repo.Private})
 	case "POST hardware", "POST sleeptime":
@@ -304,6 +337,15 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_, _ = w.Write([]byte("{}"))
+	case "POST custom-domain", "DELETE custom-domain":
+		if repo.Type != "space" {
+			h.fail(w, http.StatusNotFound, "Not found")
+			return
+		}
+		repo.Domain = text("domain")
+		_, _ = w.Write([]byte("{}"))
+	case "PUT volumes", "DELETE volumes":
+		h.serveVolumes(w, r.Method, repo, raw)
 	case "GET variables", "GET secrets":
 		answer := map[string]map[string]string{}
 		for key, k := range h.spaceKeys(w, repo, action) {

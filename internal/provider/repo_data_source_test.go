@@ -12,7 +12,7 @@ import (
 
 func TestAccRepoDataSource_basic(t *testing.T) {
 	h := newFakeHub(t)
-	h.repos["space/alice/demo"] = &fakeRepo{Type: "space", ID: "alice/demo", SDK: "gradio"}
+	h.repos["space/alice/demo"] = &fakeRepo{Type: "space", ID: "alice/demo", SDK: "gradio", Gated: "manual"}
 	const name = "data.huggingface_repo.test"
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -30,6 +30,7 @@ data "huggingface_repo" "test" {
 					resource.TestCheckResourceAttr(name, "repo_id", "alice/demo"),
 					resource.TestCheckResourceAttr(name, "private", "false"),
 					resource.TestCheckResourceAttr(name, "sdk", "gradio"),
+					resource.TestCheckResourceAttr(name, "gated", "manual"),
 					resource.TestCheckResourceAttr(name, "url", h.URL+"/spaces/alice/demo"),
 				),
 			},

@@ -150,6 +150,120 @@ resource "huggingface_repo" "test" {
 	})
 }
 
+func TestAccRepoResource_gated(t *testing.T) {
+	h := newFakeHub(t)
+	const name = "huggingface_repo.test"
+	config := func(attributes string) string {
+		return h.providerConfig() + `
+resource "huggingface_repo" "test" {
+  name = "bert"
+  ` + attributes + `
+}
+`
+	}
+	onHub := func(gated string) resource.TestCheckFunc {
+		return testAccCheckRepo(h, "model/alice/bert", fakeRepo{Type: "model", ID: "alice/bert", Gated: gated})
+	}
+	update := resource.ConfigPlanChecks{
+		PreApply: []plancheck.PlanCheck{
+			plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate),
+		},
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckReposDestroyed(h),
+		Steps: []resource.TestStep{
+			{
+				Config: config(`gated = "auto"`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "gated", "auto"),
+					onHub("auto"),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config:           config(`gated = "manual"`),
+				ConfigPlanChecks: update,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "gated", "manual"),
+					onHub("manual"),
+				),
+			},
+			{
+				// Someone opened the repository outside the configuration.
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.repos["model/alice/bert"].Gated = ""
+				},
+				Config:           config(`gated = "manual"`),
+				ConfigPlanChecks: update,
+				Check:            onHub("manual"),
+			},
+			{
+				// The gating stays when the configuration stops managing it.
+				Config: config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "gated", "manual"),
+					onHub("manual"),
+				),
+			},
+			{
+				Config:           config(`gated = "none"`),
+				ConfigPlanChecks: update,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "gated", "none"),
+					onHub(""),
+				),
+			},
+		},
+	})
+}
+
+// A repository gated on the Hub stays gated when the configuration does not
+// say how it is, even when something else changes.
+func TestAccRepoResource_gatedOnTheHub(t *testing.T) {
+	h := newFakeHub(t)
+	const name = "huggingface_repo.test"
+	config := func(attributes string) string {
+		return h.providerConfig() + "\nresource \"huggingface_repo\" \"test\" {\n  name = \"bert\"\n" + attributes + "}\n"
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckReposDestroyed(h),
+		Steps: []resource.TestStep{
+			{
+				Config: config(""),
+				Check:  resource.TestCheckResourceAttr(name, "gated", "none"),
+			},
+			{
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.repos["model/alice/bert"].Gated = "manual"
+				},
+				Config: config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: resource.TestCheckResourceAttr(name, "gated", "manual"),
+			},
+			{
+				Config: config("  private = true\n"),
+				Check: testAccCheckRepo(h, "model/alice/bert",
+					fakeRepo{Type: "model", ID: "alice/bert", Private: true, Gated: "manual"}),
+			},
+		},
+	})
+}
+
 func TestAccRepoResource_space(t *testing.T) {
 	h := newFakeHub(t)
 	const name = "huggingface_repo.test"
@@ -242,6 +356,8 @@ func TestAccRepoResource_invalid(t *testing.T) {
 		"unknown sdk": {`type = "space"
   name = "demo"
   sdk  = "streamlit"`, `Invalid Attribute Value Match`},
+		"unknown gating": {`name  = "bert"
+  gated = "true"`, `Invalid Attribute Value Match`},
 		"foreign namespace": {`namespace = "mallory"
   name      = "bert"`, `Unable to create the model mallory/bert`},
 	}

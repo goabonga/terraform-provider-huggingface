@@ -5,6 +5,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -54,6 +55,45 @@ type Repo struct {
 	Private bool   `json:"private"`
 	// SDK is only set for a Space.
 	SDK string `json:"sdk"`
+	// Gated is how the access to the repository is granted: RepoGatedAuto,
+	// RepoGatedManual, or empty when everyone who sees it has access.
+	Gated Gated `json:"gated"`
+}
+
+// How the requests for access to a gated repository are answered.
+const (
+	RepoGatedAuto   = "auto"
+	RepoGatedManual = "manual"
+)
+
+// RepoGatedModes lists the ways to gate a repository.
+var RepoGatedModes = []string{RepoGatedAuto, RepoGatedManual}
+
+// Gated is the gating of a repository as the Hub writes it: false, or the
+// way the requests for access are answered.
+type Gated string
+
+// UnmarshalJSON reads false as no gating.
+func (g *Gated) UnmarshalJSON(raw []byte) error {
+	var mode string
+	if err := json.Unmarshal(raw, &mode); err == nil {
+		*g = Gated(mode)
+		return nil
+	}
+	var gated bool
+	if err := json.Unmarshal(raw, &gated); err != nil || gated {
+		return fmt.Errorf("gated: %s is neither false nor a mode", raw)
+	}
+	*g = ""
+	return nil
+}
+
+// MarshalJSON writes no gating as false.
+func (g Gated) MarshalJSON() ([]byte, error) {
+	if g == "" {
+		return []byte("false"), nil
+	}
+	return json.Marshal(string(g))
 }
 
 // CreateRepoOptions is what a new repository is made of.
@@ -97,6 +137,13 @@ func (c *Client) GetRepo(ctx context.Context, ref RepoRef) (*Repo, error) {
 // SetRepoPrivate makes a repository private or public.
 func (c *Client) SetRepoPrivate(ctx context.Context, ref RepoRef, private bool) error {
 	return c.do(ctx, http.MethodPut, ref.apiPath()+"/settings", map[string]bool{"private": private}, nil)
+}
+
+// SetRepoGated gates the access to a repository: its users ask for it and
+// get it at once (RepoGatedAuto) or when an owner accepts
+// (RepoGatedManual). An empty mode opens the repository again.
+func (c *Client) SetRepoGated(ctx context.Context, ref RepoRef, mode string) error {
+	return c.do(ctx, http.MethodPut, ref.apiPath()+"/settings", map[string]Gated{"gated": Gated(mode)}, nil)
 }
 
 // MoveRepo renames a repository or transfers it to another namespace. The
