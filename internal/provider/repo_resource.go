@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -41,15 +43,16 @@ type repoResource struct {
 
 // repoModel is the state of the resource.
 type repoModel struct {
-	ID        types.String `tfsdk:"id"`
-	Type      types.String `tfsdk:"type"`
-	Namespace types.String `tfsdk:"namespace"`
-	Name      types.String `tfsdk:"name"`
-	Private   types.Bool   `tfsdk:"private"`
-	SDK       types.String `tfsdk:"sdk"`
-	Gated     types.String `tfsdk:"gated"`
-	RepoID    types.String `tfsdk:"repo_id"`
-	URL       types.String `tfsdk:"url"`
+	ID                  types.String `tfsdk:"id"`
+	Type                types.String `tfsdk:"type"`
+	Namespace           types.String `tfsdk:"namespace"`
+	Name                types.String `tfsdk:"name"`
+	Private             types.Bool   `tfsdk:"private"`
+	SDK                 types.String `tfsdk:"sdk"`
+	Gated               types.String `tfsdk:"gated"`
+	DiscussionsDisabled types.Bool   `tfsdk:"discussions_disabled"`
+	RepoID              types.String `tfsdk:"repo_id"`
+	URL                 types.String `tfsdk:"url"`
 }
 
 // ref names the repository of the model.
@@ -191,6 +194,15 @@ func (r *repoResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
+			"discussions_disabled": schema.BoolAttribute{
+				Description: "Whether the discussions and the pull requests of the repository are " +
+					"disabled. The setting of the Hub is left as it is when unset.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
 			"repo_id": schema.StringAttribute{
 				Description: "Identifier of the repository on the Hub: `namespace/name`.",
 				Computed:    true,
@@ -271,18 +283,25 @@ func (r *repoResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 	plan.setRef(r.client, ref)
 	// The repository exists: the state keeps it, whatever happens next.
-	gated := plan.Gated
-	plan.Gated = types.StringValue(gatedNone)
+	gated, discussionsDisabled := plan.Gated, plan.DiscussionsDisabled
+	plan.Gated, plan.DiscussionsDisabled = types.StringValue(gatedNone), types.BoolValue(false)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	if gatedMode(gated) == "" {
-		return
+	if gatedMode(gated) != "" {
+		if err := r.client.SetRepoGated(ctx, ref, gatedMode(gated)); err != nil {
+			addHubError(&resp.Diagnostics, "Unable to gate the "+ref.Type+" "+ref.ID(), err)
+			return
+		}
+		plan.Gated = gated
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	}
-	if err := r.client.SetRepoGated(ctx, ref, gatedMode(gated)); err != nil {
-		addHubError(&resp.Diagnostics, "Unable to gate the "+ref.Type+" "+ref.ID(), err)
-		return
+	if discussionsDisabled.ValueBool() {
+		if err := r.client.SetRepoDiscussionsDisabled(ctx, ref, true); err != nil {
+			addHubError(&resp.Diagnostics, "Unable to disable the discussions of the "+ref.Type+" "+ref.ID(), err)
+			return
+		}
+		plan.DiscussionsDisabled = discussionsDisabled
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	}
-	plan.Gated = gated
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *repoResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -304,6 +323,22 @@ func (r *repoResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	// The Hub answers a renamed repository under its old name.
 	if namespace, name, ok := strings.Cut(repo.ID, "/"); ok {
 		ref.Namespace, ref.Name = namespace, name
+	}
+	disabled, err := r.client.GetRepoDiscussionsDisabled(ctx, ref)
+	switch {
+	case errors.Is(err, client.ErrDiscussionsRefused):
+		// The rest of the repository is still managed, with what the state
+		// knows of the discussions.
+		if !state.DiscussionsDisabled.IsNull() {
+			resp.Diagnostics.AddAttributeWarning(path.Root("discussions_disabled"), "Discussions not read",
+				"A change of discussions_disabled made on the Hub is not seen for the "+
+					ref.Type+" "+ref.ID()+": "+err.Error())
+		}
+	case err != nil:
+		addHubError(&resp.Diagnostics, "Unable to read the discussions of the "+ref.Type+" "+ref.ID(), err)
+		return
+	default:
+		state.DiscussionsDisabled = types.BoolValue(disabled)
 	}
 	state.setRef(r.client, ref)
 	state.Private = types.BoolValue(repo.Private)
@@ -349,6 +384,16 @@ func (r *repoResource) Update(ctx context.Context, req resource.UpdateRequest, r
 			return
 		}
 	}
+	if plan.DiscussionsDisabled.IsUnknown() || plan.DiscussionsDisabled.IsNull() {
+		// The configuration says nothing of the discussions: they stay.
+		plan.DiscussionsDisabled = state.DiscussionsDisabled
+	}
+	if !plan.DiscussionsDisabled.Equal(state.DiscussionsDisabled) {
+		if err := r.client.SetRepoDiscussionsDisabled(ctx, to, plan.DiscussionsDisabled.ValueBool()); err != nil {
+			addHubError(&resp.Diagnostics, "Unable to change the discussions of the "+to.Type+" "+to.ID(), err)
+			return
+		}
+	}
 	plan.setRef(r.client, to)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -376,5 +421,6 @@ func (r *repoResource) ImportState(ctx context.Context, req resource.ImportState
 	state.Private = types.BoolNull()
 	state.SDK = types.StringNull()
 	state.Gated = types.StringNull()
+	state.DiscussionsDisabled = types.BoolNull()
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }

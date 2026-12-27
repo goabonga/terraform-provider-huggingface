@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -78,6 +79,11 @@ func (d *repoDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 					"it at once (`auto`) or when an owner accepts (`manual`), or it is not gated (`none`).",
 				Computed: true,
 			},
+			"discussions_disabled": schema.BoolAttribute{
+				Description: "Whether the discussions and the pull requests of the repository are disabled. " +
+					"Null when the token may not read them.",
+				Computed: true,
+			},
 			"repo_id": schema.StringAttribute{
 				Description: "Identifier of the repository on the Hub: `namespace/name`. It is the current " +
 					"one when the repository was renamed.",
@@ -122,6 +128,15 @@ func (d *repoDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	state.URL = types.StringValue(d.client.RepoURL(current))
 	state.Private = types.BoolValue(repo.Private)
 	state.Gated = gatedValue(repo.Gated)
+	disabled, err := d.client.GetRepoDiscussionsDisabled(ctx, current)
+	if err != nil && !errors.Is(err, client.ErrDiscussionsRefused) {
+		addHubError(&resp.Diagnostics, "Unable to read the discussions of the "+current.Type+" "+current.ID(), err)
+		return
+	}
+	state.DiscussionsDisabled = types.BoolNull()
+	if err == nil {
+		state.DiscussionsDisabled = types.BoolValue(disabled)
+	}
 	state.SDK = types.StringNull()
 	if asked.Type == client.RepoTypeSpace {
 		state.SDK = types.StringValue(repo.SDK)

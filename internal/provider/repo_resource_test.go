@@ -227,6 +227,119 @@ resource "huggingface_repo" "test" {
 	})
 }
 
+func TestAccRepoResource_discussionsDisabled(t *testing.T) {
+	h := newFakeHub(t)
+	const name = "huggingface_repo.test"
+	config := func(attributes string) string {
+		return h.providerConfig() + `
+resource "huggingface_repo" "test" {
+  type = "dataset"
+  name = "reviews"
+  ` + attributes + `
+}
+`
+	}
+	onHub := func(disabled bool) resource.TestCheckFunc {
+		return testAccCheckRepo(h, "dataset/alice/reviews", fakeRepo{
+			Type: "dataset", ID: "alice/reviews", DiscussionsDisabled: disabled,
+		})
+	}
+	update := resource.ConfigPlanChecks{
+		PreApply: []plancheck.PlanCheck{
+			plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate),
+		},
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckReposDestroyed(h),
+		Steps: []resource.TestStep{
+			{
+				Config: config(`discussions_disabled = true`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "discussions_disabled", "true"),
+					onHub(true),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				// Someone enabled the discussions outside the configuration.
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.repos["dataset/alice/reviews"].DiscussionsDisabled = false
+				},
+				Config:           config(`discussions_disabled = true`),
+				ConfigPlanChecks: update,
+				Check:            onHub(true),
+			},
+			{
+				// The discussions stay disabled when the configuration stops
+				// managing them, even when something else changes.
+				Config: config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: onHub(true),
+			},
+			{
+				Config:           config("private = true"),
+				ConfigPlanChecks: update,
+				Check: testAccCheckRepo(h, "dataset/alice/reviews", fakeRepo{
+					Type: "dataset", ID: "alice/reviews", Private: true, DiscussionsDisabled: true,
+				}),
+			},
+			{
+				Config:           config("discussions_disabled = false"),
+				ConfigPlanChecks: update,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "discussions_disabled", "false"),
+					onHub(false),
+				),
+			},
+		},
+	})
+}
+
+// A token that may not read the discussions still manages the rest of the
+// repository, and reads it.
+func TestAccRepoResource_discussionsRefused(t *testing.T) {
+	h := newFakeHub(t)
+	config := func(attributes string) string {
+		return h.providerConfig() + "\nresource \"huggingface_repo\" \"test\" {\n  name = \"bert\"\n" + attributes + "}\n"
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckReposDestroyed(h),
+		Steps: []resource.TestStep{
+			{Config: config("")},
+			{
+				PreConfig: func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.repos["model/alice/bert"].DiscussionsRefused = true
+				},
+				Config: config("  private = true\n") + `
+data "huggingface_repo" "test" {
+  namespace = huggingface_repo.test.namespace
+  name      = huggingface_repo.test.name
+}
+`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("huggingface_repo.test", "discussions_disabled", "false"),
+					resource.TestCheckNoResourceAttr("data.huggingface_repo.test", "discussions_disabled"),
+					testAccCheckRepo(h, "model/alice/bert", fakeRepo{
+						Type: "model", ID: "alice/bert", Private: true, DiscussionsRefused: true,
+					}),
+				),
+			},
+		},
+	})
+}
+
 // A repository gated on the Hub stays gated when the configuration does not
 // say how it is, even when something else changes.
 func TestAccRepoResource_gatedOnTheHub(t *testing.T) {
