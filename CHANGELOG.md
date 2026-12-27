@@ -3,6 +3,17 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.0] - 2026-12-27
+
+### Added
+
+- **container**: add the resource (`2abdfa3`)
+- **container**: add the data source (`45036d2`)
+
+### Fixed
+
+- **client**: give the hub two minutes to answer (`0e08bcf`)
+
 ## [0.1.1] - 2026-12-06
 
 ### Fixed
