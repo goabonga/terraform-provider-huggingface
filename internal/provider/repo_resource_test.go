@@ -277,8 +277,23 @@ resource "huggingface_repo" "test" {
 				Check:            onHub(true),
 			},
 			{
-				// The discussions are enabled unless the configuration says so.
-				Config:           config(""),
+				// The discussions stay disabled when the configuration stops
+				// managing them, even when something else changes.
+				Config: config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: onHub(true),
+			},
+			{
+				Config:           config("private = true"),
+				ConfigPlanChecks: update,
+				Check: testAccCheckRepo(h, "dataset/alice/reviews", fakeRepo{
+					Type: "dataset", ID: "alice/reviews", Private: true, DiscussionsDisabled: true,
+				}),
+			},
+			{
+				Config:           config("discussions_disabled = false"),
 				ConfigPlanChecks: update,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "discussions_disabled", "false"),

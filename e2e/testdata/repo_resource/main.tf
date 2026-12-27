@@ -24,7 +24,7 @@ variable "gated" {
 
 variable "discussions_disabled" {
   type    = bool
-  default = false
+  default = null
 }
 
 resource "huggingface_repo" "model" {

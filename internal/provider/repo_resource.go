@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -194,10 +195,12 @@ func (r *repoResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			},
 			"discussions_disabled": schema.BoolAttribute{
 				Description: "Whether the discussions and the pull requests of the repository are " +
-					"disabled. Defaults to `false`.",
+					"disabled. The setting of the Hub is left as it is when unset.",
 				Optional: true,
 				Computed: true,
-				Default:  booldefault.StaticBool(false),
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"repo_id": schema.StringAttribute{
 				Description: "Identifier of the repository on the Hub: `namespace/name`.",
@@ -369,6 +372,10 @@ func (r *repoResource) Update(ctx context.Context, req resource.UpdateRequest, r
 			addHubError(&resp.Diagnostics, "Unable to change the gating of the "+to.Type+" "+to.ID(), err)
 			return
 		}
+	}
+	if plan.DiscussionsDisabled.IsUnknown() || plan.DiscussionsDisabled.IsNull() {
+		// The configuration says nothing of the discussions: they stay.
+		plan.DiscussionsDisabled = state.DiscussionsDisabled
 	}
 	if !plan.DiscussionsDisabled.Equal(state.DiscussionsDisabled) {
 		if err := r.client.SetRepoDiscussionsDisabled(ctx, to, plan.DiscussionsDisabled.ValueBool()); err != nil {
